@@ -105,10 +105,18 @@ Why Network Latency Is Only Half the Story
 
 Communication engineers often focus exclusively on wire bitrates and bus
 arbitration, forgetting that every frame must be *processed* by an embedded
-microcontroller running a fixed-priority RTOS (such as OSEK/VDX or AUTOSAR OS).
-When a single processor handles both a **high-priority urgent brake event** and
-**lower-priority periodic or LIN body-electronics tasks**, the scheduling
-policy dramatically changes whether deadlines are met:
+microcontroller running a fixed-priority real-time operating system (such as
+OSEK/VDX or AUTOSAR OS). In real-time scheduling theory (Liu & Layland), each
+ECU task :math:`i` is characterized by four parameters: its **Worst-Case
+Execution Time (WCET, :math:`C_i`)**, its **Period or Minimum Inter-Arrival
+Time (:math:`T_i`)**, its **Relative Deadline (:math:`D_i`)**, and its
+**Fixed Priority**.
+
+A classic pitfall for newcomers is judging CPU safety by **average CPU
+utilization** (:math:`U = \sum_i C_i / T_i`) alone! Even at moderate CPU
+utilization, the **scheduling policy** dramatically decides whether deadlines
+are met when a **high-priority urgent brake event** collides with
+**lower-priority periodic or LIN body-electronics tasks**:
 
 - **Fixed-priority Preemptive scheduling**: As soon as a higher-priority job
   arrives, the CPU immediately suspends the lower-priority job, saves its
@@ -116,8 +124,8 @@ policy dramatically changes whether deadlines are met:
   resumes the suspended job.
 - **Fixed-priority Non-Preemptive scheduling**: Once a lower-priority task
   holds the CPU, even a life-critical brake command must sit in the ready queue
-  until the running task finishes — a phenomenon known as **priority-inversion
-  blocking**.
+  until the running task finishes — incurring **non-preemptive priority
+  blocking** up to the longest lower-priority task's WCET.
 
 .. figure:: figures/automotive_gateway_ecu_platform.png
    :align: center
@@ -195,10 +203,23 @@ Notice two crucial low-level details when packing signals onto wires:
 
 - **Endianness (Bit Ordering)**: Automotive databases mix **Intel
   (little-endian)** and **Motorola (big-endian)** bit numbering across
-  multi-byte signals. Getting byte order wrong turns a gentle 12.3 km/h reading
-  into a nonsensical multi-thousand km/h spike!
+  multi-byte signals. For example, a 12-bit ``VehicleSpeed = 54.0 km/h`` with
+  ``factor = 0.05`` encodes to raw integer ``1080 = 0x0438`` — which lands in
+  Bytes 0–1 as ``[0x38, 0x04]`` in Intel order, but ``[0x04, 0x38]`` in
+  Motorola order! Swapping endianness is one of the most notorious real-world
+  automotive integration bugs, turning a gentle speed into a nonsensical spike.
 - **Unused bit padding**: CAN frames conventionally pad unused bits with ``0``,
-  whereas LIN 2.2A fills unused bits in a frame with ``1``.
+  whereas LIN 2.2A fills unused bits in a frame with ``1`` (the recessive wire
+  state).
+
+.. figure:: figures/automotive_signal_packing_and_gateway.png
+   :align: center
+   :width: 100%
+
+   Top (A): Physical-to-raw signal packing comparing Intel little-endian vs.
+   Motorola big-endian byte layouts and CAN vs. LIN unused-bit fill rules.
+   Bottom (B): Cross-bus :ned:`CanGateway` semantic mismatch between Ethernet
+   FIFO packet queueing and FlexRay latest-value static buffer overwriting.
 
 INET includes three lightweight Python codecs under ``python/inet/automotive/``
 that bridge industry database files directly into INET simulations:
@@ -272,10 +293,12 @@ slot was missed or overwritten.
    showed their first deceleration at **1.000 s**. Yet shifting the exact same
    incident just 88 ms later to **898 ms** revealed a dramatic threshold: the
    Distributed (899.5 ms) and Zonal (899.5 ms) layouts still caught the 900 ms
-   step (braking at **1.000 s**), whereas the Domain layout's FlexRay slot fell
-   at **902.1 ms** — missing the 900 ms boundary and delaying observed braking
-   by a full **100 ms** to **1.100 s**! (See :doc:`ch-sumo` for the full
-   step-boundary quantization diagram.)
+   step (braking at **1.000 s**), whereas the Domain layout's cyclic 5 ms
+   FlexRay Slot 3 happened to fall **4.146 ms** after the incident at
+   **902.1 ms** (2 ms more slot-phase waiting than at 810 ms!) — missing the
+   900 ms boundary and delaying observed braking by a full **100 ms** to
+   **1.100 s**! (See :doc:`ch-sumo` for the full step-boundary quantization
+   diagram.)
 
 .. _ug:sec:platform:visualizers:
 
@@ -322,6 +345,18 @@ automotive simulations (all configurable inside
 
 Where to Go Next
 ----------------
+
+.. admonition:: Chapter Check — Make Sure You Can Explain
+
+   1. Why does bridging an event-driven CAN burst to a cyclic FlexRay static
+      slot lose intermediate updates (while repeating the last value during a
+      CAN outage), whereas bridging the same burst to Ethernet preserves every
+      packet?
+   2. Why can two ECU schedules with the **exact same 8 ms CPU utilization**
+      produce opposite safety outcomes (meeting vs. missing a 4 ms brake
+      deadline) depending solely on **preemption**?
+   3. Why do Intel vs. Motorola bit ordering and CAN ``0``-fill vs. LIN
+      ``1``-fill matter when packing physical signals via DBC/LDF databases?
 
 We have now mastered the entire network *inside* the vehicle — from a 19.2 kbps
 door wire to a central zonal computer. Next, we step *outside* the vehicle's

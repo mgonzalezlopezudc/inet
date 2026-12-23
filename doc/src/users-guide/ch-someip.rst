@@ -59,6 +59,26 @@ architectural differences:
   4. **Fields**: State variables exposed by a service combining a *Getter*
      (RPC), an optional *Setter* (RPC), and a *Notifier* (event on change).
 
+.. admonition:: Why SOME/IP Instead of HTTP/JSON or gRPC?
+
+   A software engineer coming from cloud networking naturally asks: *once a car
+   has Ethernet and IP, why invent SOME/IP instead of using REST/JSON or gRPC?*
+   Three automotive constraints answer that question:
+
+   1. **Tiny microcontroller footprint**: Classic AUTOSAR ECUs often have only
+      a few hundred kilobytes of RAM and cannot afford HTTP/2 stacks, TLS
+      handshakes on every microservice, or text JSON parsers with dynamic
+      garbage collection. SOME/IP uses a **16-byte fixed binary header** and
+      direct C-struct binary serialization with deterministic memory usage.
+   2. **Sub-second ignition-to-ready boot time**: Drivers expect the rear-view
+      camera and parking radar within 1–2 seconds of pressing the start button.
+      SOME/IP-SD discovers all endpoints over UDP in milliseconds without
+      waiting for DNS servers or heavy broker handshakes.
+   3. **Large-payload segmentation over UDP (SOME/IP-TP)**: When a radar or
+      camera object list exceeds Ethernet's 1,400-byte UDP payload limit,
+      AUTOSAR defines **SOME/IP-TP** segmentation without forcing real-time
+      sensor streams onto TCP's retransmission/head-of-line-blocking semantics.
+
 .. figure:: figures/someip_architecture_and_sd.png
    :align: center
    :width: 100%
@@ -98,6 +118,38 @@ static IP/port tables:
 - Once the offer's TTL expires (or the server stops), the client marks the
   service unavailable and triggers rediscovery — cleanly recovering if a
   zonal computer reboots or migrates to a backup IP/port.
+
+In full AUTOSAR deployments, SOME/IP-SD providers cycle through an *Initial
+Wait Phase* (randomized jitter so 50 ECUs booting at ignition do not flood the
+switch simultaneously), a *Repetition Phase* (doubling offer intervals for fast
+startup), and a *Main Phase* (periodic cyclic offers).
+
+.. figure:: figures/someip_patterns_and_sd_phases.png
+   :align: center
+   :width: 100%
+
+   Top (A): The four AUTOSAR SOME/IP communication patterns (RPC, Fire &
+   Forget, Publish/Subscribe Events, and Fields). Bottom (B): Full SOME/IP-SD
+   boot phases preventing ignition-time offer storms, alongside SOME/IP-TP
+   segmentation for multi-kilobyte UDP payloads.
+
+.. admonition:: Worked Wire Example: Reading a 20-Byte SOME/IP Request in Hex
+
+   Suppose a diagnostic client (``Client ID = 0x0001``, ``Session = 0x0001``)
+   invokes ``Service 0x1234``, ``Method 0x0001`` with a 4-byte argument
+   ``0x12345678``. On the UDP payload wire (big-endian), the 20 bytes read:
+
+   ``12 34 00 01 | 00 00 00 0C | 00 01 00 01 | 01 01 00 00 | 12 34 56 78``
+
+   - ``12 34 00 01``: Service ID ``0x1234`` + Method ID ``0x0001``
+   - ``00 00 00 0C``: Length = ``12`` bytes (``8`` remaining header bytes + ``4`` payload bytes)
+   - ``00 01 00 01``: Client ID ``1`` + Session ID ``1``
+   - ``01 01 00 00``: Protocol v1, Interface v1, Type ``REQUEST (0x00)``, Return ``E_OK (0x00)``
+   - ``12 34 56 78``: 4-byte serialized method argument!
+
+   The matching server reply simply flips Message Type from ``0x00`` to
+   ``RESPONSE (0x80)``, keeping the exact same Service, Method, Client, and
+   Session IDs so the client matches the reply unambiguously.
 
 .. _ug:sec:someip:inet-model:
 
@@ -196,6 +248,16 @@ SOME/IP-SD discovery offers from RPC requests and replies.
 
 Where to Go Next
 ----------------
+
+.. admonition:: Chapter Check — Make Sure You Can Explain
+
+   1. Why do modern Software-Defined Vehicles add **SOME/IP** on top of
+      Automotive Ethernet instead of broadcasting every camera and ADAS signal
+      cyclically — and why choose SOME/IP over HTTP/JSON?
+   2. What are the roles of **Service ID**, **Method ID**, **Client ID**, and
+      **Session ID** in the 16-byte SOME/IP header?
+   3. How does **OfferService TTL** let a client recover cleanly when a zonal
+      server reboots or migrates to a backup IP/port?
 
 You now know every individual in-vehicle communication layer in INET: LIN,
 CAN/FD/XL + ISO-TP, FlexRay, 10BASE-T1S, Ethernet TSN, and SOME/IP. In a real

@@ -30,8 +30,9 @@ co-simulation), advanced visualization, network emulation, and more.
 Readers specifically interested in in-vehicle and vehicular (V2X)
 communications should start with :doc:`ch-automotive-overview`, which explains
 the underlying automotive engineering principles and lays out a progressive
-learning path from single-wire body buses up to connected vehicles in live road
-traffic.
+learning path from single-wire body buses and single-pair Automotive Ethernet
+up to cooperative driving in live Eclipse SUMO road traffic
+(:doc:`ch-cooperative-driving`).
 
 INET serves as a base for several other simulation frameworks which extend it
 into specific directions, such as vehicular networks,

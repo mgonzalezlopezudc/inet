@@ -18,6 +18,14 @@ they are simply reused to achieve the required functionality.
 However, it must be noted that several TSN features are only partially supported.
 The following sections describe the individual TSN features in detail.
 
+.. note::
+
+   Readers following the automotive learning path should first read
+   :doc:`ch-automotive-ethernet`, which explains the theory behind Single-Pair
+   Automotive Ethernet (100/1000BASE-T1), why standard switched Ethernet fails
+   hard real-time vehicle control, and how gPTP, Time-Aware Shaping, guard
+   bands, frame preemption, and FRER work together inside zonal vehicles.
+
 .. _ug:sec:tsn:devices:
 
 Devices

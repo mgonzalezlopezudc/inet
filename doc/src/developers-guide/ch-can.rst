@@ -67,9 +67,12 @@ injection), and runtime status (:cpp:`MacTxState`, ``TEC``/``REC``,
 Packet and Signal Transformation Pipeline
 -----------------------------------------
 
-.. graphviz:: figures/can_pipeline.dot
+.. figure:: figures/dev_can_pipeline.png
    :align: center
-   :caption: End-to-end packet and :cpp:`CanSignal` transformation pipeline across CAN and ISO-TP layers.
+   :width: 100%
+
+   End-to-end C++ packet, tag, and :msg:`CanSignal` transformation pipeline
+   across CAN and ISO-TP layers.
 
 1. **Application**: :cpp:`CanApp` (deriving from
    ``ClockUserModuleMixin<ApplicationBase>``) builds a :cpp:`Packet` with a
@@ -107,9 +110,39 @@ MAC, Bus, and ISO-TP State Machines
 :cpp:`CanMac::MacTxState` and :cpp:`CanBus::BusPhase` coordinate through
 typed :msg:`CanSignal` exchanges across :cpp:`CanPhy`:
 
-.. graphviz:: figures/can_state_machines.dot
+.. figure:: figures/dev_can_state_machines.png
    :align: center
-   :caption: Coupled :cpp:`CanMac::MacTxState` (top) and :cpp:`CanBus::BusPhase` (bottom) state machines.
+   :width: 100%
+
+   Coupled :cpp:`CanMac::MacTxState` (top) and :cpp:`CanBus::BusPhase`
+   (bottom) state machines coordinating CSMA/CR arbitration, error recovery,
+   and Bus-Off isolation.
+
+.. admonition:: Concrete C++ Walkthrough: Tracing One CAN FD Frame Across the Stack
+
+   Suppose ``brakeEcu`` sends an 8-byte CAN FD frame (``canId = 0x080``,
+   ``brs = true``) at ``t = 10.000 ms`` while ``powertrainEcu`` simultaneously
+   submits ``canId = 0x100``:
+
+   1. Both :cpp:`CanApp` instances create a :cpp:`Packet` carrying a
+      :cpp:`BytesChunk`, attach :msg:`CanReq` + :msg:`DispatchProtocolReq`, and
+      push into their interface's :ned:`PacketQueue` (ordered by
+      :cpp:`compareCanPackets`).
+   2. Each :cpp:`CanMac` transitions ``IDLE → ARBITRATING``, pops :msg:`CanReq`,
+      prepends :msg:`CanFrameHeader`, and sends a ``CAN_SIG_ARB_BID``
+      :msg:`CanSignal` through :cpp:`CanPhy` to :cpp:`CanBus`.
+   3. :cpp:`CanPhy` calls :cpp:`CanBitTiming::buildFrameBitstream()` once,
+      recording the exact nominal arbitration bits, stuffed fast-rate data
+      bits, CRC-17, and total wire duration onto the signal.
+   4. :cpp:`CanBus` enters ``ARBITRATION``, compares the exact MSB-first
+      arbitration vectors of both bids, awards ``ARB_WON`` to ``0x080``
+      (``brakeEcu``), sends ``ARB_LOST`` to ``0x100`` (``powertrainEcu``
+      returns to ``IDLE`` and keeps its frame queued for the next round), and
+      broadcasts ``DATA_FRAME`` at the end of the winning frame's duration.
+   5. Every receiving :cpp:`CanMac` emits ``packetReceivedFromLower`` *before*
+      running :cpp:`CanAcceptanceFilter` (so SocketCAN :ned:`PcapRecorder`
+      captures promiscuous bus traffic cleanly), pops :msg:`CanFrameHeader`,
+      attaches :msg:`CanInd`, and calls :fun:`sendUp()`.
 
 - **Error confinement**: :cpp:`CanMac` tracks ``TEC``, ``REC``, and
   :cpp:`CanErrorState` (``CAN_ERROR_ACTIVE``, ``CAN_ERROR_PASSIVE``,

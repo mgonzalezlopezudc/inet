@@ -44,6 +44,22 @@ lightweight **Reconciliation Sublayer (RS)** right between the standard
 Ethernet CSMA/CD MAC and PHY to coordinate silent, collision-free turns on the
 wire.
 
+Physical Coding (4B/5B + DME) and Out-of-Band Control Symbols
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Underneath PLCA, 10BASE-T1S encodes every 4 bits of Ethernet data into a 5-bit
+symbol (**4B/5B**, running at 12.5 Mbaud) and transmits it with **Differential
+Manchester Encoding (DME)** across a single 100 Ω-terminated unshielded twisted
+pair. DME guarantees a voltage transition at every bit boundary — providing
+instant clock recovery, zero DC drift, and a compact frequency spectrum well
+below automotive FM radio bands.
+
+Crucially, because 4B/5B has 32 five-bit codewords for only 16 four-bit data
+values, IEEE 802.3cg assigns reserved **out-of-band 5B symbols** for
+**``BEACON``** and **``COMMIT``**. That clever trick means PLCA coordinates the
+entire multidrop bus at the physical signaling layer **without altering a
+single bit of the standard IEEE 802.3 Ethernet frame header or payload**!
+
 How Physical Layer Collision Avoidance (PLCA) Works
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -101,6 +117,53 @@ PLCA assigns each node on the multidrop bus a unique integer identifier
    collision backoff), PLCA achieves **both high utilization and a tight,
    provable worst-case latency bound** — while carrying genuine Ethernet/IP/UDP
    packets with zero gateway protocol conversion!
+
+Burst Mode, Coordinator Resilience, and 10BASE-T1S vs. CAN FD/XL
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Two additional PLCA mechanisms make 10BASE-T1S practical inside real zonal
+vehicles:
+
+- **PLCA Burst Mode (``maxBurstCount``)**: In a zonal edge bus, the Zonal
+  Gateway (Node 0) often sends far more commands down to sensors than any
+  single sensor sends upward. Enabling **burst mode** lets a node hold the wire
+  (via ``COMMIT`` during the Inter-Frame Gap) for up to
+  ``1 + maxBurstCount`` consecutive frames during a single TO — trading a
+  predictable extra term ``maxBurstCount · T_frame`` in the worst-case wait
+  bound for asymmetric gateway throughput.
+- **Graceful Fallback to CSMA/CD**: What if the PLCA Coordinator (Node 0)
+  reboots or loses power? If other nodes stop seeing ``BEACON`` symbols for a
+  bounded timeout, their PLCA sublayers cleanly disengage and fall back to
+  classic half-duplex CSMA/CD — keeping basic communication alive instead of
+  freezing the bus!
+
+.. figure:: figures/plca_dme_and_burst.png
+   :align: center
+   :width: 100%
+
+   Physical-layer Differential Manchester Encoding (DME) and out-of-band 4B/5B
+   control symbols (A), PLCA burst mode granting higher throughput to a zonal
+   gateway (B), and graceful fallback to CSMA/CD if the Coordinator fails (C).
+
+.. list-table:: Choosing an Edge Bus in a Zonal Vehicle: 10BASE-T1S vs. CAN FD / CAN XL
+   :header-rows: 1
+   :widths: 22 39 39
+
+   * - Dimension
+     - **10BASE-T1S (PLCA)**
+     - **CAN FD / CAN XL**
+   * - Native Protocol Stack
+     - Standard IEEE 802.3 Ethernet, VLAN, IP, UDP/TCP, **SOME/IP** (no gateway translation!)
+     - Message-oriented CAN IDs (requires gateway translation to IP/Ethernet)
+   * - Priority Model
+     - Round-robin Transmit Opportunities (optional burst mode / multiple TOs)
+     - Strict hardware bitwise priority arbitration (lowest ID always wins next slot)
+   * - Payload & Bitrate
+     - 46–1,500 B Ethernet frames at 10 Mbit/s
+     - 0–64 B @ 2–8 Mbit/s (FD) or 1–2,048 B @ 10–20 Mbit/s (XL)
+   * - Best Fit
+     - All-Ethernet zonal sensors, smart lamps, cameras, and SOME/IP edge actuators
+     - Legacy powertrain/chassis ECUs, hard priority preemption, long >25 m harnesses
 
 .. _ug:sec:10baset1s:overview:
 
@@ -229,10 +292,22 @@ Analysis Tool:
 Where to Go Next
 ----------------
 
+.. admonition:: Chapter Check — Make Sure You Can Explain
+
+   1. How do out-of-band 4B/5B symbols (``BEACON`` and ``COMMIT``) let PLCA
+      eliminate multidrop Ethernet collisions without changing a single byte of
+      the standard IEEE 802.3 Ethernet frame?
+   2. Why does a silent ECU cost only **20 bit-times (2 µs)** in a PLCA cycle,
+      and how does enabling **burst mode** on Node 0 change the worst-case wait
+      formula for other nodes?
+   3. When would a zonal vehicle architect choose **10BASE-T1S** over **CAN FD
+      / CAN XL**, and when does CAN still win?
+
 10BASE-T1S brings collision-free 10 Mbit/s Ethernet to edge sensors and
-actuators over a single twisted pair. To connect zonal gateways to a central
-vehicle computer at **100 Mbit/s to 10 Gbit/s** with sub-microsecond clock
-synchronization (gPTP), time-aware gate shaping (IEEE 802.1Qbv), and seamless
-frame redundancy (FRER), continue to :doc:`ch-tsn` (**Time-Sensitive
-Networking**), and then step up to service-oriented IP middleware in
-:doc:`ch-someip` (**SOME/IP**).
+actuators over a single twisted pair. To understand how zonal gateways connect
+to a central vehicle computer at **100 Mbit/s to 10 Gbit/s** over single-pair
+full-duplex links with sub-microsecond clock synchronization (gPTP), time-aware
+gate shaping (IEEE 802.1Qbv), frame preemption, and seamless redundancy (FRER),
+continue to :doc:`ch-automotive-ethernet` (**Automotive Ethernet Backbones and
+TSN**) and :doc:`ch-tsn` (**Time-Sensitive Networking**), and then step up to
+service-oriented IP middleware in :doc:`ch-someip` (**SOME/IP**).

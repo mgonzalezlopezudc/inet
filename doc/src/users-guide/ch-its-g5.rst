@@ -70,6 +70,23 @@ when mounted on moving vehicles:
    the data payload, upgrading coding to LDPC, and optionally transmitting up
    to **3 SIFS-spaced group-frame repetitions** to boost broadcast reliability
    without waiting for ACKs (which broadcasts cannot use).
+4. **Vehicular shadowing and EDCA safety prioritization**: At 5.9 GHz
+   (wavelength **5.1 cm**), metallic car roofs, urban corner buildings, and
+   tall freight trucks block the first Fresnel zone, adding 10–20 dB of
+   non-line-of-sight (NLOS) attenuation. At the MAC layer, ITS-G5 uses IEEE
+   802.11 **EDCA QoS** to give urgent hazard warnings (**DENMs**, Traffic Class
+   ``0`` / ``AC_VO``) shorter Arbitration Inter-Frame Spaces (AIFS) and smaller
+   contention windows than routine awareness beacons (**CAMs**, Traffic Class
+   ``2`` / ``AC_BE``), so emergencies immediately jump ahead on the air.
+
+.. figure:: figures/itsg5_ofdm_doppler_and_cam.png
+   :align: center
+   :width: 100%
+
+   Top (A): How 10 MHz IEEE 802.11p doubles the OFDM cyclic prefix to beat
+   highway multipath echoes, and how IEEE 802.11bd NGV adds periodic midambles
+   and SIFS repetitions to survive 260 km/h Doppler spread. Bottom (B):
+   Kinematic CAM generation rate adapting automatically between 1 Hz and 10 Hz.
 
 The Hidden Danger of Traffic Jams: Decentralized Congestion Control (DCC)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -98,10 +115,23 @@ coordinated DCC layers**:
    threshold to prevent channel collapse in dense traffic jams.
 
 1. **Access-Layer Admission Gate**: Enforces a hard **4 ms** per-frame airtime
-   cap, a **30 ms rolling 1-second airtime budget** per station, and an
-   adaptive quiet **off-time** :math:`t_{\text{off}}` between successive
-   transmissions (25 ms when :math:`\text{CBR} \le 0.62`, ramping steeply up to
-   1,000 ms as :math:`\text{CBR} \to 1.0`).
+   cap, a **30 ms rolling 1-second airtime budget** per station, and the
+   **ETSI EN 303 797 V2.1.1** adaptive quiet **off-time** :math:`t_{\text{off}}`
+   between successive data transmissions. Below :math:`\text{CBR} = 0.62`,
+   :math:`t_{\text{off}} = 25\text{ ms}`; above ``0.62``, it scales
+   proportionally with the station's own last frame airtime :math:`t_{\text{on}}`:
+
+   .. math::
+
+      t_{\text{off}} = \text{clamp}\!\left(
+        t_{\text{on}} \cdot \left(\frac{4000 \cdot (\text{CBR} - 0.62)}{\text{CBR}} - 1\right),\;
+        25\text{ ms},\; 1000\text{ ms}
+      \right)
+
+   Notice the elegant **duty-cycle fairness** built into that formula: a
+   station sending a compact 0.4 ms CAM earns a much shorter wait than a
+   station hogging the channel with a 1.0 ms frame (which hits the 1,000 ms cap
+   already at :math:`\text{CBR} \approx 0.83`, as plotted in the figure above)!
 2. **Network-Layer 2-Hop Global CBR**: Stations piggyback their local and
    1-hop neighbor CBR values inside Single-Hop Broadcast headers so every
    station learns the worst-case congestion across its **2-hop interference
@@ -109,8 +139,9 @@ coordinated DCC layers**:
 3. **Facilities-Layer CAM Feedback**: Rather than letting the application keep
    generating 10 Hz CAMs only to watch them stall or drop at the MAC gate,
    ``CamService`` reads the effective CBR and smoothly stretches its minimum
-   CAM generation interval from 100 ms up to 1,000 ms — keeping queues clear so
-   high-priority hazard warnings (**DENMs**) sail straight onto the air!
+   CAM generation interval linearly from 100 ms (at ``CBR ≤ 0.62``) up to
+   1,000 ms (at ``CBR = 1.0``) — keeping queues clear so high-priority hazard
+   warnings (**DENMs**) sail straight onto the air!
 
 Why Geographic Routing Replaces IP: GeoNetworking and BTP
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -161,16 +192,25 @@ Facilities Layer: Cooperative Awareness, Hazards, and Smart Intersections
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The **Facilities layer** defines the standardized cooperative messages encoded
-compactly via **ASN.1 Unaligned Packed Encoding Rules (UPER)** (bit-packed with
-zero wasted alignment bytes):
+compactly via **ASN.1 Unaligned Packed Encoding Rules (UPER)** — bit-packing
+integer fields with zero wasted byte-alignment padding so an entire GPS
+position, speed, heading, and timestamp CAM fits in roughly **50–100 bytes**
+(finishing on air in under 0.3 ms before highway Doppler changes the channel!).
+In real public deployments, ETSI TS 103 097 also attaches digital ECDSA
+signatures and rotating **pseudonym certificates** so receivers verify message
+authenticity without letting eavesdroppers track individual drivers; INET's
+current :ned:`ItsStation` models the unsigned Release 2 protocol profile.
 
 - **CAM (Cooperative Awareness Message, port 2001)**: *"Here I am!"* —
   announces station type, position, speed, and heading over SHB. Rather than
   blindly sending at a fixed rate, a vehicle checks **kinematic triggers**
   every 100 ms and transmits whenever its position moved **> 4 m**, its heading
   changed **> 4°**, or its speed changed **> 0.5 m/s** (clamped between
-  ``dccMinimumInterval`` and a 1 s heartbeat). Stopped cars naturally slow down
-  to 1 Hz, while fast-turning cars report up to 10 Hz!
+  ``dccMinimumInterval`` and a 1 s heartbeat). For example, a car cruising
+  straight at **108 km/h (30 m/s)** covers 4 m every 133 ms (emitting CAMs at
+  ~7.5 Hz), jumps to **10 Hz** while braking or curving, and drops
+  automatically to the **1 Hz** heartbeat when stopped at a red light (see
+  Panel B of the radio/CAM figure above).
 - **DENM (Decentralized Environmental Notification Message, port 2002)**:
   *"Watch out ahead!"* — event-driven hazard alerts (e.g., stationary vehicle
   or emergency electronic brake engagement, Cause 99 / SubCause 1) identified
@@ -272,6 +312,15 @@ encapsulation. Profile 2 also models NGV midamble periodicity (4, 8, or 16
 symbols) and 0–3 SIFS-spaced group-frame repetitions via :ned:`ItsG5Tx` with
 automatic duplicate suppression in :ned:`ItsG5Mac`.
 
+.. figure:: figures/itsg5_edca_and_v2x_channels.png
+   :align: center
+   :width: 100%
+
+   Top (A): European 5.9 GHz ITS-G5 10 MHz channel allocation mapped in INET
+   (with Channel 4 at 5.900 GHz as default safety Control Channel). Bottom (B):
+   IEEE 802.11 EDCA Access Categories mapping Traffic Classes ``0..3`` so
+   urgent DENMs (``AC_VO``) jump ahead of routine CAMs (``AC_BE``) on the air.
+
 .. note::
 
    For Profile 1 channel busy ratio measurement (:ned:`ItsG5LocalBusyRatio`),
@@ -303,9 +352,11 @@ All three DCC layers can be toggled and observed independently:
    :align: center
    :width: 86%
 
-   Measured transmitted and decoded CAM counts across Profile 1 (802.11p) and
-   Profile 2 (802.11bd NGV) with and without Facilities congestion feedback
-   under sustained background channel load.
+   Empirical INET measurement across five random seeds comparing Profile 1
+   (802.11p) and Profile 2 (802.11bd NGV) under sustained background load:
+   enabling Facilities CAM congestion feedback cleanly trims routine CAM
+   transmissions (~190 → ~155 over 25 s) at the source, preserving wireless
+   headroom for safety-critical DENMs without degrading reception ratio.
 
 .. _ug:sec:itsg5:geonet-btp:
 
@@ -383,9 +434,21 @@ mobility submodule with :ned:`SumoMobility` (or spawn vehicles dynamically via
 Where to Go Next
 ----------------
 
+.. admonition:: Chapter Check — Make Sure You Can Explain
+
+   1. Why does ETSI ITS-G5 abandon Wi-Fi BSS association (using **OCB mode**),
+      halve channel width to **10 MHz**, and introduce **periodic midambles**
+      in IEEE 802.11bd NGV?
+   2. In the ETSI EN 303 797 off-time formula, why does :math:`t_{\text{off}}`
+      scale proportionally with the station's own packet airtime
+      :math:`t_{\text{on}}` — and how do all three DCC layers cooperate?
+   3. Why does **GeoBroadcast (GBC)** use *Greedy Unicast* outside the target
+      area and *Simple Broadcast* inside it instead of IP routing?
+
 In V2X simulations, wireless packets do not merely observe cars moving along
 fixed tracks — a brake warning or green-wave advisory actively *changes* how
 drivers accelerate, brake, and change lanes, which in turn changes future radio
 distances, truck shadowing, and channel congestion! Chapter :doc:`ch-sumo`
 explains the theory and mechanics of **bidirectional traffic co-simulation with
-Eclipse SUMO**.
+Eclipse SUMO**, and :doc:`ch-cooperative-driving` brings ITS-G5, SUMO, and
+in-vehicle networks together across full cooperative driving use cases.

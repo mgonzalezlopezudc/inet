@@ -38,12 +38,14 @@ extend INET with new protocols or other components using C++, the
    ch-can
    ch-flexray
    ch-10base-t1s
+   ch-automotive-ethernet
    ch-tsn
    ch-someip
    ch-automotive-platform
    ch-80211
    ch-its-g5
    ch-sumo
+   ch-cooperative-driving
    ch-802154
    ch-sensor-macs
    ch-clock

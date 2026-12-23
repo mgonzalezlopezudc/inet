@@ -87,8 +87,30 @@ segments:
 
 Notice also **cycle multiplexing**: an ECU that only needs to transmit every
 4th cycle can be assigned ``cycleRepetition = 4, cycleOffset = 1`` (cycles 1,
-5, 9, …), allowing four different ECUs to share the same static slot ID across
-different cycles without colliding!
+5, 9, …), allowing four different ECUs to share the exact same static slot ID
+across consecutive cycles (offsets ``0, 1, 2, 3``) without ever colliding!
+
+Wire Framing Without Stuffing Jitter: 10-Bit Byte Start Sequences (BSS)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Remember how Classical CAN and CAN FD suffered ~20% payload-dependent frame
+length jitter from dynamic bit-stuffing? FlexRay avoids that completely by
+framing every wire byte inside a **fixed 10-bit Byte Start Sequence (BSS)**
+(``HIGH`` + ``LOW`` followed by 8 data bits), bracketed by a Transmission Start
+Sequence (**TSS**), Frame Start Sequence (**FSS**), and Frame End Sequence
+(**FES**). Because every byte takes *exactly* 10 bit-times (1.0 µs at 10 Mbit/s)
+regardless of whether the payload is all ``0x00`` or ``0xAA``, static slot
+durations are **100% independent of payload content**.
+
+Every FlexRay frame carries a **5-byte header** (indicator bits including
+``sync``, ``startup``, and **null frame**, an 11-bit Frame ID, 7-bit payload
+length in 16-bit words, an **11-bit Header CRC**, and 6-bit Cycle Count),
+followed by **0–254 bytes** of even-length payload and a **24-bit per-channel
+Frame CRC** (Channels A and B use distinct CRC initialization vectors so a
+miswired cross-channel plug is caught immediately!). Watch out for one classic
+FlexRay header convention: the **null frame indicator bit is inverted** —
+``0`` denotes a *null frame* (no fresh host data), while ``1`` denotes valid
+application data.
 
 Dual Channels, Passive Buses, and Active Stars
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -162,9 +184,11 @@ the **Fault-Tolerant Midpoint (FTM)** algorithm:
 
    Suppose four sync nodes yield measured arrival deviations of
    :math:`[-12,\; -2,\; +4,\; +18]\text{ }\mu\text{T}` (where ECU 4 has a
-   severe +18 µT timing fault). For 3 to 7 sync nodes, FlexRay sets
-   :math:`k = 1`, discarding the single lowest (``−12``) and single highest
-   (``+18``) readings. The midpoint of the surviving extremes is:
+   severe +18 µT timing fault). FlexRay v3.0.1 sets the discard count to
+   :math:`k = 0` for 1–2 sync values, :math:`k = 1` for 3–7 values, and
+   :math:`k = 2` for 8 or more values. With four nodes (:math:`k = 1`), FTM
+   discards the single lowest (``−12``) and single highest (``+18``) readings.
+   The midpoint of the surviving extremes is:
 
    .. math::
 
@@ -174,12 +198,17 @@ the **Fault-Tolerant Midpoint (FTM)** algorithm:
    influence** on the computed correction! FlexRay applies two distinct
    corrections from these FTM values:
 
-   - **Offset (phase) correction**: Applied during the odd-cycle NIT starting
-     at ``pOffsetCorrectionStart`` to align cycle starts.
-   - **Rate (frequency) correction**: Computed from the *difference* between
-     odd-cycle and even-cycle deviations across each double-cycle pair, and
-     distributed evenly across all macroticks of the next cycle via Bresenham
-     accumulation so every slot stays crisp.
+   - **Offset (phase) correction**: Computed from FTM over odd-cycle sync
+     deviations (taking the smaller of Channel A and Channel B when both
+     channels receive a sync node) and applied during the odd-cycle NIT
+     starting at ``pOffsetCorrectionStart`` so all ECUs launch Cycle ``N + 1``
+     together.
+   - **Rate (frequency) correction**: Computed once per even/odd double-cycle
+     pair from FTM over each sync node's drift
+     (:math:`\text{dev}_{\text{odd}} - \text{dev}_{\text{even}}`, averaged
+     across channels), damped, and distributed smoothly across all macroticks
+     of the next double cycle via Bresenham accumulation so every slot stays
+     crisp.
 
 Time-Triggered Distributed (TT-D) Wakeup and Startup
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -191,15 +220,26 @@ coordinated two-phase handshake:
    wakeup pattern (``pWakeupPattern`` low pulses). When an ECU wants to wake
    the cluster, it listens for an idle channel, drives the wakeup pattern, and
    enters ``READY`` while remote peers wake up and notify their host CPUs.
-2. **TT-D Coldstart & Integration**: At least two designated **coldstart
-   nodes** (holding key slots with ``sync`` + ``startup`` flags) listen for
-   existing traffic. If the bus is silent, the first coldstart leader transmits
-   a **Collision Avoidance Symbol (CAS)** and launches Cycle 0. A second
+2. **TT-D Coldstart & Integration**: Why does FlexRay forbid a single ECU from
+   starting the cluster alone? If one coldstarter's quartz crystal were badly
+   damaged, letting it start solo would force the entire vehicle onto a corrupt
+   timebase. FlexRay therefore requires **at least two designated coldstart
+   nodes** (holding key slots with ``sync`` + ``startup`` flags). After
+   listening for an idle bus, the first coldstart leader transmits a
+   **Collision Avoidance Symbol (CAS)** and launches Cycle 0. A second
    coldstart node hears the leader's startup frames, locks its macrotick grid,
-   and joins so both nodes verify mutual consistency. Finally, ordinary
-   non-coldstart (**integrating**) ECUs observe two consecutive consistent
-   even/odd startup frame pairs, lock onto the cluster schedule, and enter
-   ``NORMAL_ACTIVE``.
+   and transmits its own startup frames during Cycles 2–3 so both nodes verify
+   mutual consistency. Only then do ordinary non-coldstart (**integrating**)
+   ECUs observe two consecutive consistent even/odd startup pairs, lock onto
+   the schedule, and enter ``NORMAL_ACTIVE``:
+
+.. figure:: figures/flexray_ttd_startup.png
+   :align: center
+   :width: 100%
+
+   Time-Triggered Distributed (TT-D) wakeup, dual-coldstart confirmation, and
+   integrator entry timeline showing why at least two agreeing coldstarters are
+   required before the cluster enters ``NORMAL_ACTIVE``.
 
 .. _ug:sec:flexray:overview:
 
@@ -367,6 +407,19 @@ manifest.
 
 Where to Go Next
 ----------------
+
+.. admonition:: Chapter Check — Make Sure You Can Explain
+
+   1. How does FlexRay's hybrid **Static TDMA + Dynamic FTDMA** cycle combine
+      zero-jitter periodic control with bandwidth-efficient sporadic traffic —
+      and why do Channel A and Channel B track dynamic slot IDs independently?
+   2. Why does FlexRay's **10-bit Byte Start Sequence (BSS)** prevent the
+      payload-dependent stuffing jitter seen in Classical CAN?
+   3. Why does the **Fault-Tolerant Midpoint (FTM)** algorithm discard the
+      :math:`k` smallest and :math:`k` largest sync offsets instead of taking a
+      simple arithmetic average?
+   4. Why does **TT-D startup** require at least *two* agreeing coldstart nodes
+      before integrating ECUs join ``NORMAL_ACTIVE``?
 
 FlexRay delivers rock-solid 10 Mbit/s determinism and fault tolerance, yet
 modern zonal vehicle architectures increasingly ask a bold question: *can we

@@ -17,13 +17,15 @@ exploring new or exotic scenarios.
 INET supports a wide class of communication networks, including wired,
 wireless, mobile, ad hoc, automotive, and sensor networks. It contains models
 for the Internet stack (TCP, UDP, IPv4, IPv6, OSPF, BGP, etc.), link-layer
-protocols (Ethernet, 10BASE-T1S, TSN, CAN/CAN FD/CAN XL with ISO-TP, FlexRay,
-PPP, IEEE 802.11, ETSI ITS-G5/GeoNetworking, various sensor MAC protocols,
-etc.), refined support for the wireless physical layer, MANET routing
+protocols (Ethernet, 10BASE-T1S, TSN, LIN, CAN/CAN FD/CAN XL with ISO-TP,
+FlexRay, PPP, IEEE 802.11, ETSI ITS-G5/GeoNetworking, various sensor MAC
+protocols, etc.), automotive middleware and vehicle integration components
+(SOME/IP, cross-bus gateways, fixed-priority ECU scheduling, and DBC/LDF/FIBEX
+codecs), refined support for the wireless physical layer, MANET routing
 protocols, DiffServ, MPLS with LDP and RSVP-TE signalling, several
 application models, and many other protocols and components. It also
-provides support for node mobility (including Eclipse SUMO traffic
-co-simulation), advanced visualization, network emulation, and more.
+provides support for node mobility (including bidirectional Eclipse SUMO
+traffic co-simulation), advanced visualization, network emulation, and more.
 
 Several other simulation frameworks take INET as a base and extend it
 into specific directions, such as vehicular networks,

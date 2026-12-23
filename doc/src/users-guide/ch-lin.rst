@@ -29,20 +29,29 @@ Single-Wire Physical Layer and Crystal-Free Slaves
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Unlike CAN or Ethernet, which use differential twisted-pair cables, LIN runs
-over a **single wire** referenced to the vehicle's 12 V battery ground (with
-dominant logic ``0`` near 0 V and recessive logic ``1`` near battery voltage).
-Because a single unshielded wire radiates electromagnetic energy much more
-readily than a twisted pair, LIN deliberately caps its bitrate at **20 kbit/s**
-(typically **19.2 kbit/s**) and shapes its voltage slopes smoothly to pass
-automotive EMC limits.
+over a **single open-drain wire** pulled up to the vehicle's 12 V battery
+voltage (recessive logic ``1`` near ``Vbat``) and pulled toward ground by any
+transmitting node (dominant logic ``0`` near ``0 V``). Notice two immediate
+physical consequences:
+
+- **Slew-rate limiting and 20 kbit/s cap**: Because an unshielded single wire
+  acts like a loop antenna, sharp high-frequency square-wave edges would
+  radiate electromagnetic noise into the car's radio receivers. LIN
+  transceivers deliberately round their voltage edges (typically 1–3 V/µs) and
+  cap the bitrate at **20 kbit/s** (typically **19.2 kbit/s**) to stay cleanly
+  within automotive EMC limits.
+- **Physical wired-AND behavior**: Just like CAN, any node pulling the line low
+  overrides nodes leaving it high — which is how the Master reliably detects
+  bit-level corruption when two slaves answer an event-triggered header at the
+  same time!
 
 Even more clever is how LIN eliminates the costliest timing component on a
 microcontroller board: the **quartz crystal**. A cheap internal RC oscillator
-drifts by up to ±14% with temperature — far too inaccurate for standard UART
-serial communication, which fails beyond ~2% clock mismatch. LIN overcomes
-this by having a single **Master** node (which already has a precise clock
-because it typically sits on a CAN or Ethernet backbone) begin every single
-frame with two synchronization fields:
+drifts by up to ±14% with temperature and supply voltage — far too inaccurate
+for standard UART serial communication, which fails beyond ~2% clock mismatch.
+LIN overcomes this by having a single **Master** node (which already has a
+precise quartz crystal because it sits on a CAN or Ethernet backbone) begin
+every single frame with two synchronization fields:
 
 1. **Sync Break** (at least 13 consecutive dominant bits followed by a 1-bit
    recessive delimiter): Because normal 8N1 UART bytes can never produce more
@@ -50,9 +59,19 @@ frame with two synchronization fields:
    unambiguously recognizes the start of a new frame even with a badly drifted
    local clock.
 2. **Sync Byte** (``0x55`` = ``01010101`` in LSB-first UART framing): Produces
-   five crisp falling edges separated by exactly 2 bit-times each. Each slave
-   measures the time across those edges and immediately re-tunes its own UART
-   baud rate for the rest of the frame!
+   five crisp falling edges separated by exactly 2 bit-times each (spanning
+   **8 exact bit-times** from the first falling edge to the fifth). Each slave
+   captures that interval with its internal timer, divides by 8, and
+   immediately re-tunes its UART baud rate to within ±2% for the rest of the
+   frame!
+
+.. figure:: figures/lin_sync_and_voltage.png
+   :align: center
+   :width: 100%
+
+   LIN 12 V single-wire physical signaling (A): EMC slew-rate-limited edges,
+   Sync Break, and the five falling edges of Sync Byte ``0x55`` enabling
+   crystal-free RC-oscillator slaves to match the Master's quartz bitrate (B).
 
 Master-Slave Frame Anatomy and Timing
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -89,27 +108,47 @@ and ``P1``) computed as XOR combinations of the 6 ID bits:
 If noise flips a bit in the ID, slaves reject the corrupted header instead of
 responding in the wrong slot and colliding on the wire.
 
-Similarly, the trailing 8-bit **Checksum** is the inverted carry-added sum
-(modulo 255) over the data bytes alone (**classic checksum**, mandatory for
+Similarly, the trailing 8-bit **Checksum** is the bitwise-inverted carry-added
+sum (modulo 255 — whenever an addition overflows 8 bits, the carry is folded
+back into bit 0) over the data bytes alone (**classic checksum**, mandatory for
 diagnostic IDs 60–61 and LIN 1.x compatibility) or over **both the PID and the
-data bytes** (**enhanced checksum**, default in LIN 2.x).
+data bytes** (**enhanced checksum**, default in LIN 2.x). Including the PID in
+the enhanced checksum catches any single-bit corruption in the header that
+might somehow slip past parity.
 
-.. admonition:: Worked Timing Example: How Long Does One LIN Frame Take?
+.. admonition:: Worked Wire Example: Computing PID Parity, Enhanced Checksum, and Slot Time
 
-   Suppose a door controller publishes ``n = 2`` bytes of switch status at
-   ``19,200 bit/s``:
+   Suppose a door module publishes 2 bytes ``[0x11, 0x22]`` on frame ID
+   ``0x12`` (binary ``010010``, so ``ID0=0, ID1=1, ID2=0, ID3=0, ID4=1, ID5=0``)
+   at ``19,200 bit/s``:
 
-   .. math::
+   1. **Protected ID (PID)**:
 
-      T_{\text{nominal}} = \frac{34 + 10 \times (2 + 1)}{19{,}200\text{ bit/s}}
-                         = \frac{64\text{ bits}}{19{,}200\text{ bit/s}}
-                         \approx 3.333\text{ ms}
+      .. math::
 
-   The header alone finishes after :math:`34 / 19{,}200 \approx 1.771\text{ ms}`.
-   Because real hardware slaves have slight inter-byte spaces and clock jitter,
-   the LIN 2.2A specification requires each scheduled time slot to be at least
-   :math:`1.4 \times T_{\text{nominal}}` (here :math:`\approx 4.67\text{ ms}`),
-   so a typical 5 ms or 10 ms slot comfortably accommodates the transfer.
+         P_0 = 0 \oplus 1 \oplus 0 \oplus 1 = 0, \qquad
+         P_1 = \neg(1 \oplus 0 \oplus 1 \oplus 0) = 1
+
+      Placing ``P0`` in bit 6 and ``P1`` in bit 7 gives
+      ``PID = 0b1001_0010 = 0x92``.
+   2. **Enhanced Checksum**:
+      Add ``0x92 + 0x11 = 0xA3`` (no carry), then ``0xA3 + 0x22 = 0xC5``
+      (no carry). Bitwise inverting ``0xC5`` yields ``0x3A`` on the wire.
+      (If an intermediate sum ever reaches ``≥ 0x100``, subtract ``0xFF`` —
+      i.e., fold the carry back into the LSB — before adding the next byte.)
+   3. **Wire Duration & 1.4× Schedule Margin**:
+
+      .. math::
+
+         T_{\text{nominal}} = \frac{34 + 10 \times (2 + 1)}{19{,}200\text{ bit/s}}
+                            = \frac{64\text{ bits}}{19{,}200\text{ bit/s}}
+                            \approx 3.333\text{ ms}
+
+      The header alone finishes after :math:`34 / 19{,}200 \approx 1.771\text{ ms}`.
+      To absorb slave response-space delays, inter-byte gaps, and residual ±2%
+      clock jitter, LIN 2.2A requires every scheduled slot to be at least
+      :math:`1.4 \times T_{\text{nominal}} \approx 4.67\text{ ms}`, so a 5 ms or
+      10 ms schedule slot accommodates the frame with deterministic margin.
 
 Schedule Tables and the Four Frame Types
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -294,6 +333,17 @@ live header/response status and highlights the active header source.
 
 Where to Go Next
 ----------------
+
+.. admonition:: Chapter Check — Make Sure You Can Explain
+
+   1. How do the **Sync Break** (≥ 13 dominant bits) and **Sync Byte
+      (``0x55``)** let a slave ECU operate reliably with a ±14% drifting RC
+      oscillator and zero quartz crystal?
+   2. Why does LIN cap its bitrate at 20 kbit/s and require every schedule slot
+      to be at least :math:`1.4 \times T_{\text{nominal}}`?
+   3. What happens on the wire when two door ECUs reply to the same
+      **event-triggered** header simultaneously, and how does the Master
+      recover without dropping either button press?
 
 LIN achieves extraordinary simplicity and low cost by giving one Master total
 control over a 19.2 kbit/s wire. However, when a brake-pedal sensor or engine

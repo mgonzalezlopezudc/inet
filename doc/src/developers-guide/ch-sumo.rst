@@ -8,8 +8,9 @@ co-simulation layer: session backends, step execution ordering, snapshot
 ownership, dynamic node management, discontinuous mobility handling in
 :cpp:`RadioMedium`, and how to write closed-loop controllers or extend
 observations. For co-simulation theory (discrete-event vs. time-stepped
-coupling, step-boundary quantization, and coordinate mapping) and user-level
-configuration, see :doc:`/users-guide/ch-sumo`.
+coupling, step-boundary quantization, and coordinate mapping), user-level
+configuration, and cooperative driving methodology, see
+:doc:`/users-guide/ch-sumo` and :doc:`/users-guide/ch-cooperative-driving`.
 
 .. _dg:sec:sumo:design-rationale:
 
@@ -47,9 +48,13 @@ The SUMO integration lives under ``src/inet/mobility/sumo/``,
 ``src/inet/node/sumo/``, ``src/inet/environment/sumo/``,
 ``src/inet/applications/sumo/``, and ``src/inet/visualizer/{base,canvas,osg}/sumo/``.
 
-.. graphviz:: figures/sumo_classes.dot
+.. figure:: figures/dev_sumo_classes.png
    :align: center
-   :caption: Class hierarchy and ownership relationships in the SUMO co-simulation layer.
+   :width: 100%
+
+   Class hierarchy, single-session ownership, TraCI/embedded ``libsumo``
+   backend parity, dynamic host management, and discontinuous mobility hooks in
+   :cpp:`RadioMedium`.
 
 - :cpp:`SumoSession` (abstract, deriving from :cpp:`cObject`): defines the
   backend contract (``advance()``, optional observation readers, and speed,
@@ -80,9 +85,25 @@ multiples of SUMO's native millisecond ``stepLength`` with **scheduling
 priority ``-1``** so every traffic update completes before priority-``0``
 network events at the same timestamp:
 
-.. graphviz:: figures/sumo_step_sequence.dot
+.. figure:: figures/dev_sumo_step_sequence.png
    :align: center
-   :caption: Seven-stage execution pipeline of one SUMO traffic step in :cpp:`SumoScenarioManager`.
+   :width: 100%
+
+   Seven-stage atomic execution pipeline of one SUMO traffic step in
+   :cpp:`SumoScenarioManager` running at OMNeT++ scheduling priority ``−1``.
+
+.. admonition:: Why Atomic Validation & ``requestedAt < snapshot.time`` Matter
+
+   Imagine a misconfigured simulation where vehicle ``veh2`` exceeds
+   ``maxSpeed`` or drives outside ``constraintAreaMax`` at ``t = 500 ms``.
+   Because ``commitSnapshot()`` checks *every* bound mobility module before
+   swapping ``snapshot``, the simulation throws a clean diagnostic error
+   without leaving half the vehicles at ``500 ms`` and half at ``400 ms``.
+   Likewise, enforcing ``requestedAt < snapshot.time`` when dispatching queued
+   commands guarantees that an application reacting inside a ``stepCompleted``
+   listener at ``t = 200 ms`` cannot mutate SUMO *during* the ``200 ms`` step —
+   preserving strict physical causality across both TraCI and embedded
+   ``libsumo``.
 
 Notice two key invariants:
 

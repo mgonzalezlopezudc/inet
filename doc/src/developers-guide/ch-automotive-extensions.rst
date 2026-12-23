@@ -7,10 +7,11 @@ This chapter documents the C++ architecture and Python companion tooling for
 INET's additional automotive subsystems: the **LIN 2.2A** master-slave sub-bus,
 **SOME/IP** service discovery and RPC middleware, **cross-bus gateways**,
 **fixed-priority real-time ECU processors**, **connected vehicle brake
-adapters**, **automotive Qtenv canvas visualizers**, and **DBC / LDF / FIBEX**
-database codecs. For theoretical background and user-level network assembly,
-see :doc:`/users-guide/ch-lin`, :doc:`/users-guide/ch-someip`, and
-:doc:`/users-guide/ch-automotive-platform`.
+adapters**, **automotive Qtenv canvas visualizers**, and **DBC / LDF / FIBEX** database codecs. For theoretical
+background and user-level network assembly, see :doc:`/users-guide/ch-lin`,
+:doc:`/users-guide/ch-automotive-ethernet`, :doc:`/users-guide/ch-someip`,
+:doc:`/users-guide/ch-automotive-platform`, and
+:doc:`/users-guide/ch-cooperative-driving`.
 
 .. figure:: figures/dev_automotive_extensions.png
    :align: center
@@ -159,3 +160,13 @@ into INET configurations and verifies wire captures:
 - ``fibex.py``: Resolves FIBEX ECU output ports, frame triggerings, base
   cycles, and repetitions against an INET cluster template XML, automatically
   computing compliant 11-bit FlexRay header CRCs.
+
+.. admonition:: Architectural Invariant: Zero Edits to Core INET
+
+   Across all four extension subsystems — LIN, SOME/IP, Gateways/ECUs/Vehicle
+   adapters, and Canvas Visualizers — every integration uses INET's public
+   extension points (:cpp:`ApplicationBase`, :cpp:`OperationalBase`,
+   :cpp:`UdpSocket`, OMNeT++ signals, :cpp:`VisualizerBase`, and feature
+   descriptors). Keeping automotive extensions strictly modular means any
+   subset of features can be enabled or disabled independently via
+   ``opp_featuretool`` without disturbing core Internet or wireless models.

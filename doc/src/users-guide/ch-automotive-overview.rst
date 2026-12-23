@@ -55,6 +55,75 @@ five sharply different constraints that reshape every layer of the stack:
    Standard Wi-Fi scanning, authentication, and DHCP handshakes would barely
    finish before the cars were already out of range.
 
+.. admonition:: Core Distinction: "Fast" vs. "Real-Time" (and Fail-Safe vs. Fail-Operational)
+
+   In general Internet networking, **"fast"** usually means high *average
+   throughput* (e.g., downloading a file at 1 Gbit/s) and low *average
+   latency*. In automotive engineering, **"real-time"** means **bounded
+   worst-case latency**: a 500 kbit/s bus that *guarantees* a brake message
+   arrives within 2.0 ms every single time is far safer than a 1 Gbit/s link
+   that averages 0.1 ms but occasionally stalls for 40 ms during a traffic burst.
+
+   Similarly, functional safety distinguishes two fault behaviors:
+
+   - **Fail-safe**: When a fault occurs, the system can safely shut down (e.g.,
+     disabling cruise control or an infotainment screen and handing control to
+     the driver).
+   - **Fail-operational**: Even after a single wire break, short circuit, or
+     ECU crash, the system **must keep operating** until the vehicle reaches a
+     safe stop (mandatory for steer-by-wire, brake-by-wire, and Level 3+
+     automated driving). That requirement directly drives dual-channel FlexRay,
+     active stars, and IEEE 802.1CB FRER Ethernet redundancy.
+
+Two Organizing Axes of In-Vehicle Networks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+As you read the chapters ahead, notice that almost every design trade-off in
+in-vehicle networking sits along two orthogonal axes:
+
+1. **Event-Triggered vs. Time-Triggered Access**: Event-triggered buses (like
+   **CAN**) react immediately when an unscheduled event happens, arbitrating by
+   priority — flexible and responsive, but subject to contention jitter under
+   heavy load. Time-triggered networks (like **LIN**, **FlexRay Static**, and
+   **TSN 802.1Qbv**) pre-allocate exact recurring time windows on a shared
+   clock — rigid to configure, yet delivering mathematically provable
+   microsecond bounds.
+2. **Signal-Oriented vs. Service-Oriented Communication**: Legacy buses pack
+   fixed numeric *signals* (wheel speed, coolant temperature) into cyclic
+   broadcast frames defined in static databases (DBC/LDF/FIBEX). Modern
+   Software-Defined Vehicles add *service-oriented* IP middleware (**SOME/IP**)
+   so high-bandwidth sensors and software features can discover each other and
+   exchange data strictly on demand.
+
+.. _ug:sec:automotive:latency-budget:
+
+The Master Framework: End-to-End Latency Budgets & Mental Bridge
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Before diving into individual bus protocols, keep one unifying equation in mind
+as you read the entire book. Whenever a safety-critical command travels from a
+physical event (a lead car slamming on its brakes, or a wheel slipping on ice)
+to a physical actuator, its total worst-case delay is the sum of **seven
+distinct stages**:
+
+.. math::
+
+   T_{\text{e2e,max}} = T_{\text{v2x}} + T_{\text{pack}} + T_{\text{access}}
+                        + T_{\text{wire}} + T_{\text{gw/tsn}} + T_{\text{cpu}}
+                        + T_{\text{act}} \le D_{\text{safety}}
+
+Every chapter ahead exists to understand, measure, and strictly bound one or
+more terms in that sum — and every concept maps cleanly onto ideas you already
+know from general digital communications:
+
+.. figure:: figures/automotive_latency_budget.png
+   :align: center
+   :width: 100%
+
+   Top (A): The seven stages that compose an end-to-end automotive control-loop
+   latency budget. Bottom (B): A quick mental bridge translating familiar
+   Internet/Wi-Fi concepts into their automotive and vehicular equivalents.
+
 .. _ug:sec:automotive:domains:
 
 Vehicle Functional Domains and E/E Architecture Evolution
@@ -169,11 +238,11 @@ this hierarchy and where it is covered in this guide:
      - Single-pair multidrop PLCA
      - Switchless all-Ethernet edge connectivity in zonal vehicles
      - :doc:`ch-10base-t1s`
-   * - **Ethernet TSN**
+   * - **Automotive Ethernet & TSN**
      - 100 Mbit/s – 10 Gbit/s
-     - Switched + 802.1Qbv / gPTP / FRER
+     - Single-pair full-duplex + 802.1Qbv / gPTP / FRER
      - High-bandwidth deterministic backbone for domain & zonal HPCs
-     - :doc:`ch-tsn`
+     - :doc:`ch-automotive-ethernet`, :doc:`ch-tsn`
    * - **SOME/IP & SD**
      - Over IP/UDP
      - Service-oriented RPC & discovery
@@ -194,6 +263,11 @@ this hierarchy and where it is covered in this guide:
      - Discrete traffic steps (TraCI / libsumo)
      - Realistic microscopic road traffic, signals, pedestrians & 3D shadowing
      - :doc:`ch-sumo`
+   * - **Cooperative Driving & Studies**
+     - End-to-end V2X + Bus + Traffic
+     - EEBL, GLOSA, CACC, Merge, Matched Controls
+     - Full closed-loop connected-vehicle use cases & rigorous methodology
+     - :doc:`ch-cooperative-driving`
 
 .. _ug:sec:automotive:icons-and-reading-path:
 
@@ -217,10 +291,13 @@ course — each chapter builds on the limitations uncovered by the previous one:
    combine static TDMA slots, independent dual channels, active stars, and
    distributed Fault-Tolerant Midpoint (FTM) clock synchronization.
 4. **Bring Ethernet to the edge and backbone with** :doc:`ch-10base-t1s`
-   **(10BASE-T1S PLCA)** and :doc:`ch-tsn` **(Time-Sensitive Networking)**:
-   Understand how PLCA turns a single twisted pair into a collision-free
-   multidrop Ethernet bus, and how switched TSN scales determinism to gigabit
-   backbones.
+   **(10BASE-T1S PLCA)**, :doc:`ch-automotive-ethernet` **(Single-Pair
+   Automotive Ethernet & TSN Theory)**, and :doc:`ch-tsn` **(INET TSN
+   Reference)**: Understand how PLCA turns a single twisted pair into a
+   collision-free multidrop Ethernet bus, how PAM3 full-duplex echo
+   cancellation runs 100 Mbit/s–10 Gbit/s over one pair, and how gPTP,
+   802.1Qbv gates, frame preemption, and FRER scale determinism to gigabit
+   zonal backbones.
 5. **Step up to software-defined middleware in** :doc:`ch-someip`
    **(SOME/IP)**: Contrast traditional cyclic signal broadcasting with
    dynamic service discovery and remote procedure calls over IP/UDP.
@@ -231,10 +308,16 @@ course — each chapter builds on the limitations uncovered by the previous one:
    Domain, and Zonal vehicles end-to-end.
 7. **Connect the vehicle to the road in** :doc:`ch-its-g5` **(ETSI ITS-G5)**
    and :doc:`ch-sumo` **(Eclipse SUMO Co-Simulation)**: Learn how 5.9 GHz OCB
-   radios, Decentralized Congestion Control, and geographic routing deliver
-   cooperative warnings across moving highway traffic — and how closed-loop
-   SUMO coupling turns received radio packets into real braking and signal
-   decisions.
+   radios, three-layer Decentralized Congestion Control, and geographic routing
+   deliver cooperative warnings across moving highway traffic — and how
+   closed-loop SUMO coupling turns received radio packets into real braking and
+   signal decisions.
+8. **Master end-to-end connected vehicle applications and study design in**
+   :doc:`ch-cooperative-driving` **(Cooperative Driving & Connected Vehicle
+   Studies)**: Tie every in-vehicle and vehicular layer together across EEBL
+   stopping-margin physics, GLOSA smart intersections, CACC platooning,
+   cooperative merging, 3D truck shadowing, and rigorous experimental
+   methodology.
 
 For readers who want to look under the hood at the C++ class hierarchies,
 packet pipelines, state machines, and extension hooks, the companion
@@ -254,15 +337,22 @@ icon set (``images/automotive/realistic/``, alongside alternative ``prism``
 and ``original`` sets sharing the same names and size suffixes ``_vs``,
 ``_s``, ``_l``, ``_vl``):
 
-- **Vehicles, Pedestrians, and Roadside Units** (``vehicle``, ``pedestrian``,
-  ``roadside``): Road users and roadside infrastructure in V2X and SUMO
-  scenarios.
-- **In-Vehicle Compute and Gateways** (``ecu``, ``gateway``, ``controller``,
-  ``server``): Embedded ECUs, central/zonal gateways, LIN master body
-  controllers, and central vehicle computers or SOME/IP servers.
-- **Body Actuators, Testers, and Monitors** (``door``, ``mirror``, ``lamp``,
-  ``client``, ``monitor``): LIN slave modules, OBD-II/SOME-IP diagnostic
-  clients, and passive bus analyzers.
+.. figure:: figures/automotive_icon_legend.png
+   :align: center
+   :width: 100%
+
+   Complete visual vocabulary of INET's twelve realistic automotive icons used
+   across this guide's architectural diagrams and live Qtenv canvases.
 
 Any NED node can adopt these icons directly through its display string, for
 example ``@display("i=automotive/realistic/gateway;is=s")``.
+
+.. admonition:: Chapter Check — Make Sure You Can Explain
+
+   1. Why can a 500 kbit/s CAN bus be *safer* for braking than an unshaped
+      1 Gbit/s office Ethernet link?
+   2. What is the difference between **fail-safe** and **fail-operational**
+      requirements, and why does steer-by-wire demand the latter?
+   3. How do **Distributed**, **Domain-Centralized**, and **Zonal** E/E
+      architectures trade off wiring harness weight against compute
+      centralization and real-time scheduling complexity?

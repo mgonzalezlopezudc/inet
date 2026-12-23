@@ -8,10 +8,15 @@ lines (such as :ned:`LinearMobility`) or replaying a static prerecorded GPS
 trace file, your simulation misses two defining realities of vehicular
 communications:
 
-1. **Realistic microscopic road behavior**: Real vehicles accelerate smoothly
-   from red lights, maintain safe car-following headways, queue behind slower
-   trucks, yield to pedestrians at crosswalks, and enter or leave the road
-   network dynamically.
+1. **Realistic microscopic road behavior**: Real vehicles obey **microscopic
+   car-following models** (such as SUMO's default **Krauss** model or the
+   **Intelligent Driver Model, IDM**) and lane-changing rules — accelerating
+   smoothly from red lights with bounded traction, maintaining safe headway
+   gaps proportional to speed and reaction time, queuing behind slower trucks,
+   yielding to pedestrians at crosswalks, and entering or leaving the road
+   network dynamically. Because of physical inertia and finite braking
+   deceleration, even an instant wireless brake command takes seconds and tens
+   of meters to stop a highway car.
 2. **Bidirectional (closed-loop) feedback**: When a car receives an ITS-G5
    emergency brake warning or a roadside green-light speed advisory, the car
    *actually slows down or changes routes*! That physical reaction alters the
@@ -71,8 +76,11 @@ problems — all of which INET handles explicitly:
    packet at ``t = 135 ms`` by requesting a slower speed from SUMO, that
    command is queued and submitted to SUMO at the end of the ``200 ms`` step
    (strictly requiring ``requestedAt < snapshot.time``), so SUMO's physics
-   engine applies it during ``[200 ms, 300 ms]`` and the slower speed first
-   appears in the **``300 ms``** snapshot.
+   engine integrates the deceleration during ``[200 ms, 300 ms]`` and the
+   slower speed first appears in the **``300 ms``** snapshot. (If an
+   application instead submits a request *inside* a ``stepCompleted`` listener
+   at ``200 ms``, ``200 < 200`` is false, so it waits cleanly for the ``300 ms``
+   step — preventing zero-time feedback loops.)
 4. **Step-boundary quantization**: Because discrete traffic steps act like a
    periodic sampler, a tiny 2 ms communication delay can have **zero effect**
    at one incident time — yet shift observed vehicle braking by a full
@@ -110,6 +118,15 @@ loss (or completely block line-of-sight). INET's :ned:`SumoPhysicalEnvironment`
 automatically updates dynamic 3D vehicle body and cabin cuboids at every SUMO
 step so INET's wireless obstacle-loss models account for moving traffic
 shadowing alongside static buildings.
+
+.. figure:: figures/sumo_coords_and_carfollowing.png
+   :align: center
+   :width: 100%
+
+   SUMO-to-INET front-bumper origin and compass-to-yaw transform (A), dynamic
+   3D metallic truck shadowing vs. elevated RSU line-of-sight (B), and the
+   exact causal timeline showing why a radio warning accepted at ``135 ms``
+   first slows the vehicle at ``300 ms`` under a 100 ms traffic step (C).
 
 .. _ug:sec:sumo:architecture:
 
@@ -275,3 +292,27 @@ GPL-2.0-or-later. The packaged Linux TraCI client links the standard C and C++
 runtimes. See the `SUMO dependency licenses
 <https://eclipse.dev/sumo/docs/Libraries_Licenses.html>`__ for the executable's
 additional dependencies and distribution terms.
+
+.. _ug:sec:sumo:next:
+
+Where to Go Next
+----------------
+
+.. admonition:: Chapter Check — Make Sure You Can Explain
+
+   1. Why does :ned:`SumoScenarioManager` run its step timer at OMNeT++
+      scheduling priority ``−1``, and why must :ned:`SumoMobility` declare
+      ``isPositionContinuous() == false``?
+   2. If a car receives an emergency warning at ``t = 135 ms`` with a 100 ms
+      SUMO step, why does its first slower speed appear at ``300 ms`` rather
+      than ``200 ms``?
+   3. How can a 2 ms FlexRay slot delay shift observed vehicle braking by a
+      full **100 ms** at one incident phase yet have **0 ms** effect at another?
+
+Now that you understand both in-vehicle networks (LIN, CAN, FlexRay,
+10BASE-T1S, Automotive Ethernet/TSN, SOME/IP, Gateways/ECUs) and external V2X
+co-simulation (ETSI ITS-G5 + Eclipse SUMO), proceed to the capstone chapter
+:doc:`ch-cooperative-driving` to see how all of these pieces combine in
+Emergency Electronic Brake Lights, Smart Intersections (GLOSA and corridor
+priority), Cooperative Platooning and Merging, and rigorous experimental study
+design.

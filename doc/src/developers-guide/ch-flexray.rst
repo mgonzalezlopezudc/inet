@@ -50,9 +50,13 @@ All FlexRay C++ classes live in ``namespace inet::flexray`` across
 ``src/inet/linklayer/flexray/``, ``src/inet/physicallayer/wired/flexray/``,
 and ``src/inet/applications/flexray/``.
 
-.. graphviz:: figures/flexray_architecture.dot
+.. figure:: figures/dev_flexray_architecture.png
    :align: center
-   :caption: C++ components, clock bindings, and message/signal flows in INET's FlexRay model.
+   :width: 100%
+
+   C++ components, clock bindings, dual-channel PHYs, active stars, and
+   strictly ordered scheduling priorities (−20 wire → +10 MAC) in INET's
+   FlexRay model.
 
 Key classes and responsibilities:
 
@@ -93,9 +97,35 @@ Protocol Operation Control (POC) State Machine
 wakeup, coldstart leadership, follower integration, steady-state operation,
 and fault degradation:
 
-.. graphviz:: figures/flexray_poc_states.dot
+.. figure:: figures/dev_flexray_poc_states.png
    :align: center
-   :caption: 17-state POC state machine in :cpp:`FlexRayController`.
+   :width: 100%
+
+   17-state Protocol Operation Control (POC) state machine in
+   :cpp:`FlexRayController`, grouped into configuration, wakeup, TT-D startup,
+   and steady-state / fault degradation phases.
+
+.. admonition:: Concrete C++ Walkthrough: How a Slot 3 Write Reaches a Drifting Peer
+
+   1. A host app (:cpp:`FlexRayDemoApp` or :cpp:`CanGateway`) sends a
+      :cpp:`Packet` tagged with :msg:`FlexRayReq` (``slotId = 3``,
+      ``channel = AB``) to :cpp:`FlexRayController`, which overwrites its Slot
+      3 transmit buffer (latest-value state semantics).
+   2. When ``boundaryTimer`` (priority ``+10``) fires at Slot 3's action point
+      via :fun:`timeAtMacrotick()` (incorporating the active Bresenham rate
+      correction from :cpp:`FlexRayClockCorrection`), :cpp:`FlexRayController`
+      calls :fun:`assembleFrame()`, sets the 5-byte :msg:`FlexRayHeader` and
+      per-channel 24-bit CRC, and hands a :cpp:`FlexRayPhyCommand` to both
+      ``phyA`` and ``phyB``.
+   3. Each :cpp:`FlexRayPhy` encodes the 10-bit BSS bitstream using its local
+      :ned:`OscillatorBasedClock` (4 µT/bit) and transmits a
+      :cpp:`FlexRayWireSignal` (priority ``−20``) over :ned:`FlexRayWire` and
+      :ned:`FlexRayActiveStar` (preserving ``txUpdate``).
+   4. On the receiving ECU, the wire signal (``−20``), PHY reference strobe
+      (``−10``), and ``DECODED`` :cpp:`FlexRayPhyEvent` (``−5``) all finish
+      *strictly before* the receiver's own Slot 3 boundary timer (``+10``) —
+      guaranteeing zero race conditions even when local clocks align to the
+      exact nanosecond!
 
 .. _dg:sec:flexray:timing:
 

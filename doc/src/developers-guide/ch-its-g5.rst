@@ -7,8 +7,9 @@ This chapter describes the C++ architecture of INET's ETSI ITS-G5 Release 2
 implementation, spanning the IEEE 802.11p/802.11bd access layer, DCC admission
 control, GeoNetworking, Basic Transport Protocol (BTP), and Facilities
 services. For vehicular wireless theory (Doppler spread, 10 MHz OCB, NGV
-midambles, DCC channel-collapse prevention, and GeoBroadcast routing) and
-user-level configuration, see :doc:`/users-guide/ch-its-g5`.
+midambles, ETSI EN 303 797 DCC duty-cycle fairness, and GeoBroadcast routing)
+and user-level configuration, see :doc:`/users-guide/ch-its-g5` and
+:doc:`/users-guide/ch-cooperative-driving`.
 
 .. _dg:sec:itsg5:design-rationale:
 
@@ -43,9 +44,34 @@ The ITS-G5 stack spans ``src/inet/linklayer/ieee80211/itsg5/``,
 ``src/inet/networklayer/geonetworking/``, ``src/inet/transportlayer/btp/``,
 and ``src/inet/applications/its/``.
 
-.. graphviz:: figures/itsg5_architecture.dot
+.. figure:: figures/dev_itsg5_architecture.png
    :align: center
-   :caption: C++ classes, protocol groups, socket interfaces, and DCC feedback paths in ITS-G5.
+   :width: 100%
+
+   C++ layered architecture, protocol groups, BTP sockets, polymorphic
+   802.11p/802.11bd contracts, and three-layer closed-loop DCC feedback inside
+   :ned:`ItsStation`.
+
+.. admonition:: Concrete C++ Walkthrough: Tracing One Multi-Hop DENM Through :ned:`ItsStation`
+
+   1. :cpp:`DenmService` UPER-encodes a hazard event (Cause 99 / SubCause 1),
+      prepends the 4-byte BTP-B header (port ``2002``) via
+      :cpp:`BtpSocket::prepareDatagram()`, attaches :msg:`GeoNetworkingReq`
+      (``geoBroadcast = true``, ``trafficClass = 0``), and sends down to
+      :cpp:`Btp`.
+   2. :cpp:`GeoNetworking` queries :cpp:`ItsPosition` for the current WGS84
+      pose, prepends Basic + Common + GBC headers (44 B), checks whether the
+      station is outside the target area (selecting the closest neighbor MAC
+      from its ``LocationTable`` for greedy unicast), maps ``trafficClass = 0``
+      to ``UserPriorityReq(7)`` (``AC_VO``), and sends down with EtherType
+      ``0x8947``.
+   3. Inside :ned:`ItsG5Interface`, :cpp:`ItsG5Llc` chooses EPD or LLC/SNAP
+      framing, and :cpp:`Hcf` queries :cpp:`ItsG5Dcc::canEverAdmit()` and
+      :cpp:`getEarliestStart()` before contending via EDCA ``AC_VO``.
+   4. On Profile 2 (802.11bd), :cpp:`ItsG5Tx` emits 0–3 SIFS-spaced copies
+      tagged with :msg:`ItsG5RepetitionTag`, while receiving :cpp:`ItsG5Mac`
+      suppresses duplicates before delivering once upward to
+      :cpp:`GeoNetworking` → :cpp:`Btp` → :cpp:`DenmService`.
 
 .. _dg:sec:itsg5:access:
 
