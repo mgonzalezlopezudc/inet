@@ -15,15 +15,21 @@ Define_ProtocolTestProgram()
         // delimiter is sample 113. At 500 kbit/s the BRS sample is
         // 16 * 2 us + 1.5 us = 33.5 us. The delimiter sample follows
         // 97 * 0.5 us later at the 2 Mbit/s data rate.
-        .meanwhile(exactlyTimes(4, on("bus").signal("canReceiverSampleTime")
-            .filterEvent([](const MatchContext& c) {
-                static int index = 0;
+        .meanwhile(exactlyTimes(5, on("bus").signal("canReceiverSampleTime")
+            .filterEvent([index = 0](const MatchContext& c) mutable {
                 const int current = index++;
                 if (current == 15) return std::fabs(c.event.value - 31.5e-6) < 1e-12;
                 if (current == 16) return std::fabs(c.event.value - 33.5e-6) < 1e-12;
+                if (current == 17) return std::fabs(c.event.value - 34e-6) < 1e-12;
                 if (current == 112) return std::fabs(c.event.value - 81.5e-6) < 1e-12;
                 if (current == 113) return std::fabs(c.event.value - 82e-6) < 1e-12;
                 return false;
+            }).within(0.003)))
+        // The receiver sampler stops at the delimiter. Check the subsequent
+        // nominal-rate sample at the sender's ACK observation point on the bus.
+        .meanwhile(exactlyTimes(1, on("bus").signal("canAckSample")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.value == 1 && c.event.time == SimTime(1084, SIMTIME_US);
             }).within(0.003)))
         .once(on("receiver.can[0].mac").signal("packetReceivedFromLower").within(0.003));
 }
@@ -48,6 +54,7 @@ network = CanRateSwitchEdgesNet
 sim-time-limit = 4ms
 simtime-resolution = ps
 *.bus.enableNominalSampling = true
+*.bus.enableAckTiming = true
 *.receiver.can[0].phy.enableBitTimingCheck = true
 *.sender.numApps = 1
 *.sender.app[0].frameFormat = "fbff"

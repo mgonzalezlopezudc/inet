@@ -44,9 +44,11 @@ Define_ProtocolTestProgram()
     };
     return ProtocolTest("iso11898_transmitter_delay_compensation")
         .meanwhile(exactlyTimes(1, on("fdCompensated.sender.can[0].phy").signal("canTxSampleOffset")
-            .filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 1e-6) < 1e-12; }).within(0.014)))
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(3, SIMTIME_MS) && c.event.time < SimTime(4, SIMTIME_MS) &&
+                    std::fabs(c.event.value - 1e-6) < 1e-12; }).within(0.014)))
         .meanwhile(exactlyTimes(1, on("fdCompensated.sender.can[0].phy").signal("canTxSampleOffset")
-            .filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 1.375e-6) < 1e-12; }).within(0.014)))
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(4, SIMTIME_MS) && c.event.time < SimTime(5, SIMTIME_MS) &&
+                    std::fabs(c.event.value - 1.375e-6) < 1e-12; }).within(0.014)))
         .meanwhile(exactlyTimes(2, completion("fdCompensated.sender.can[0].mac").within(0.014)))
         .meanwhile(exactlyTimes(2, reception("fdCompensated.receiver.can[0].mac").within(0.014)))
         .meanwhile(never(on("fdNoBrs.sender.can[0].phy").signal("canTxSampleOffset").within(0.014)))

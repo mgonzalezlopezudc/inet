@@ -28,11 +28,10 @@ Define_ProtocolTestProgram()
     return ProtocolTest("iso11898_fd_ack_timing")
         .meanwhile(exactlyTimes(1, on("miss.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.011)))
         .meanwhile(exactlyTimes(1, on("tooLong.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME).within(0.011)))
-        .meanwhile(exactlyTimes(3, on("tooLong.bus").signal("canAckSample")
-            .filterEvent([](const MatchContext& c) {
-                return c.event.value == 1 && (c.event.time == SimTime(9084000, SIMTIME_NS) ||
-                    c.event.time == SimTime(9086000, SIMTIME_NS) || c.event.time == SimTime(9088000, SIMTIME_NS));
-            }).within(0.011)))
+        .meanwhile(exactlyTimes(3, on("tooLong.bus").signal("canAckSample").filterValue(1).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("tooLong.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(9084000, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("tooLong.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(9086000, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("tooLong.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(9088000, SIMTIME_NS))).within(0.011)))
         .meanwhile(exactlyTimes(1, on("tooLong.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.011)))
         .meanwhile(never(reception("tooLong.receiver[1].can[0].mac").within(0.011)))
         .meanwhile(never(reception("tooLong.receiver[2].can[0].mac").within(0.011)))
