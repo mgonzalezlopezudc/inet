@@ -1,7 +1,8 @@
 %description:
 
 ISO 15765-2:2024 over CAN FD (64 B TX_DL, BRS=1, FD padding to valid DLC) with
-Extended Addressing (N_TA = 0x55 in byte 0).
+Extended Addressing (N_TA = 0x55 in byte 0). The 0xCC pad is the
+configured INET default, not a prescribed ISO padding byte.
 
 %includes:
 #include "ProtocolTest.h"

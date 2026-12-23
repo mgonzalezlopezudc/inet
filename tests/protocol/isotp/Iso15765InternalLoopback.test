@@ -1,0 +1,89 @@
+%description:
+Exercise a segmented self-transfer through CAN internal loopback with nonzero
+STmin, both without a block limit and with a renewed grant after every CF.
+Internal loopback confirms each frame without a physical bus transmission.
+
+%extraargs: -r 0..1
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/transportlayer/isotp/common/IsoTpHeader_m.h"
+
+%global:
+using namespace inet;
+using namespace inet::isotp;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    const bool singleFrameBlock = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+    auto sent = on("ecu.isotp").signal("packetSentToLower");
+    auto delivered = on("ecu.isotp").signal("packetSentToUpper");
+    ProtocolTest test("iso15765_internal_loopback");
+    test.meanwhile(exactlyTimes(singleFrameBlock ? 9 : 6, EventPattern(sent).within(0.1)))
+        .meanwhile(exactlyTimes(0, on("ecu.isotp").signal("isotpError").within(0.1)))
+        .meanwhile(exactlyTimes(1, EventPattern(delivered).within(0.1)))
+        .once(EventPattern(sent).assertEvent([](const MatchContext& c) {
+            auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+            return h->getPciType() == ISOTP_FF && h->getDataLength() == 30;
+        }).within(0.005));
+    for (int sequence = 1; sequence <= 4; ++sequence) {
+        if (sequence == 1 || singleFrameBlock)
+            test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+                auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_CTS &&
+                    h->getBlockSize() == (singleFrameBlock ? 1 : 0) && h->getStMin() == 5;
+            }).within(0.006));
+        test.once(EventPattern(sent).assertEvent([sequence](const MatchContext& c) {
+            auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+            return h->getPciType() == ISOTP_CF && h->getSequenceNumber() == sequence &&
+                (sequence == 1 || c.event.time - SimTime(c.get("previousCf").doubleValue()) >= SimTime(5, SIMTIME_MS));
+        }).capture("previousCf", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.006));
+    }
+    return test.once(EventPattern(delivered).assertEvent([](const MatchContext& c) {
+            return c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>(30, 0xaa);
+        }).within(0.005))
+        .act(action().at(0.12).run<cModule>("ecu", [](cModule&) {}));
+}
+
+%activity:
+EV << "iso15765_internal_loopback compiled\n";
+
+%file: test.ned
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+network IsoTpLoopbackNet
+{
+    submodules:
+        bus: CanBus;
+        ecu: CanNode;
+    connections:
+        ecu.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = IsoTpLoopbackNet
+sim-time-limit = 0.13s
+*.bus.nominalBitrate = 500kbps
+*.ecu.can[0].bitrate = 500kbps
+*.ecu.can[0].mac.loopbackMode = "internal"
+*.ecu.isotp.typename = "IsoTp"
+*.ecu.isotp.txCanId = 0x7E0
+*.ecu.isotp.rxCanId = 0x7E0
+*.ecu.isotp.blockSize = ${0,1}
+*.ecu.isotp.stMin = 5
+*.ecu.numApps = 1
+*.ecu.app[0].useIsoTp = true
+*.ecu.app[0].canId = 0x7E0
+*.ecu.app[0].isotpRxCanId = 0x7E0
+*.ecu.app[0].sendCount = 1
+*.ecu.app[0].receiveEnabled = true
+*.ecu.app[0].payloadLength = 30B
+*.ecu.app[0].startTime = 1ms
+
+%contains: stdout
+PROTOCOLTEST iso15765_internal_loopback: PASS
+
+%not-contains: stdout
+PROTOCOLTEST iso15765_internal_loopback: FAIL
