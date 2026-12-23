@@ -2,7 +2,9 @@
 """Compare matched two-vehicle merges and plot the measured approach speeds."""
 
 import argparse
+from bisect import bisect_right
 from collections import defaultdict
+from math import floor, isclose
 from pathlib import Path
 import subprocess
 
@@ -18,6 +20,7 @@ def measure(config, output, backend):
     name = output / config
     command = [
         "inet", "--debug", "-u", "Cmdenv", "-c", config, "-r", "0",
+        "--*.ramp.cam.camGenerated.result-recording-modes=count,vector(packetBytes)",
         f'--*.sumoManager.backend="{backend}"', f"--result-dir={output}",
         f"--output-scalar-file={name}.sca", f"--output-vector-file={name}.vec",
     ]
@@ -29,7 +32,7 @@ def measure(config, output, backend):
     vectors = {}
     for line in name.with_suffix(".vec").read_text().splitlines():
         fields = line.split()
-        if fields[:1] == ["vector"] and fields[2].endswith(".advice"):
+        if fields[:1] == ["vector"] and fields[2].endswith((".advice", ".ramp.cam")):
             require(fields[-1] == "ETV", f"Unexpected vector format in {name}")
             vectors[fields[1]] = (fields[2].split(".")[1], fields[3].split(":")[0])
         elif fields and fields[0] in vectors:
@@ -70,6 +73,21 @@ def plot(results, path):
     plt.close(fig)
 
 
+def check_wrap(result):
+    # The only peer is the ramp vehicle. In free space each CAM reaches
+    # the mainline before the next generation check (100 ms later).
+    generated = [t for t, _ in result["ramp", "camGenerated"]]
+    marks = []
+    for received, age in result["main", "mergeCamAge"]:
+        index = bisect_right(generated, received) - 1
+        require(index >= 0 and received - generated[index] < 0.1, "Missing matching ramp CAM")
+        generation_ms = floor(generated[index] * 1000)
+        require(isclose(received - age, generation_ms / 1000, abs_tol=1e-9, rel_tol=0),
+                f"CAM age disagrees with sender at {received} s")
+        marks.append((64000 + generation_ms) % 65536)
+    require(any(a > b for a, b in zip(marks, marks[1:])), "CAM timestamp wrap not exercised")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -99,8 +117,7 @@ def main():
     received, age = timed["main", "mergeCamAge"][0]
     require(first[0] == received and first[1] > 0 and withdrawal[1] == -1 and
             abs(withdrawal[0] - (received - age + 0.180)) < 1e-9, "Withdrawal did not follow CAM generation")
-    require(any(t < 1.536 for t, _ in coop["main", "mergeCamAge"]) and
-            any(t > 1.536 for t, _ in coop["main", "mergeCamAge"]), "CAM timestamp wrap not exercised")
+    check_wrap(coop)
     if args.plot:
         plot(results, args.plot)
 

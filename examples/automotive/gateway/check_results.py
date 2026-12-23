@@ -52,7 +52,7 @@ if config == "TimeAware":
     assert len(waits) == forwarded and all(abs(value - 282e-6) < 1e-12 for value in waits), waits
 if config == "Outage":
     dropped_at = sample_times[("AutomotiveGateway.gateway.host", "gatewayOutageDropped:vector")]
-    assert all(abs(a - b) < 1e-12 for a, b in zip(dropped_at, (0.075, 0.085, 0.095))), dropped_at
+    assert all(abs(a - b) < 1e-12 for a, b in zip(dropped_at, (0.075, 0.085, 0.095), strict=True)), dropped_at
     assert abs(admitted_at[0] - 0.105) < 1e-12, admitted_at
 for peer in (0, 1):
     received = samples[(f"AutomotiveGateway.peer[{peer}].host", "receivedOnA:vector")]
