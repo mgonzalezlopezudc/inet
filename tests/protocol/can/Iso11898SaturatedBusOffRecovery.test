@@ -2,19 +2,18 @@
 
 INET's automatic Bus-Off recovery under saturated bus traffic, based on the
 re-integration conditions in ISO 11898-1:2024 Clauses 6.6.7.5 and 8.1.4.4 (PR 5):
-ecuA suffers 32 TX errors and enters BUS_OFF around t = 5.6 ms. Meanwhile ecuB
+ecuA suffers 32 TX errors and enters BUS_OFF around t = 6.8 ms. Meanwhile ecuB
 keeps the 500 kbps bus saturated with continuous 8-byte CBFF frames (222 us each,
 starting at t = 5 ms, sendInterval = 0.2 ms).
-The probe counts the bus model's recessive-sequence notifications before
-reactivation and requires at least 100 peer transmissions while ecuA is bus-off.
-These notifications do not independently measure the bus bit waveform.
+The PHY probe checks the restart request and every reported occurrence
+against the independent 500 kbit/s schedule and the contributing ACK port.
+The model represents idle intervals analytically, without individual bus bits.
 
 %includes:
 #include "ProtocolTest.h"
 #include "inet/linklayer/can/mac/CanMac.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
-#include "inet/physicallayer/wired/can/CanPhy.h"
-#include "inet/physicallayer/wired/can/CanSignal_m.h"
+#include "../../CanRecoveryObserver.h"
 
 %global:
 
@@ -33,22 +32,10 @@ class RecoveryTestMac : public CanMac {
 };
 Define_Module(RecoveryTestMac);
 
-static int observedRecessive = 0;
-class SaturatedRecoveryObserver : public CanPhy {
-    void handleMessage(cMessage *msg) override {
-        if (msg->arrivedOn("phys$i")) {
-            auto signal = check_and_cast<CanSignal *>(msg);
-            if (signal->getSignalType() == CAN_SIG_RECESSIVE_SEQ)
-                observedRecessive += signal->getRecessiveOccurrences();
-        }
-        CanPhy::handleMessage(msg);
-    }
-};
-Define_Module(SaturatedRecoveryObserver);
-
 Define_ProtocolTestProgram()
 {
-    static bool busOff = false;
+    static simtime_t busOff = SIMTIME_ZERO;
+    static bool recovering = false;
     static bool invalidTec = false;
     static long lastTec = 0;
     static simtime_t tecReset = -1;
@@ -56,6 +43,18 @@ Define_ProtocolTestProgram()
     static long latestRec = 127;
     static simtime_t lastTecTime = SIMTIME_ZERO;
     return ProtocolTest("iso11898_saturated_bus_off_recovery")
+        .meanwhile(exactlyTimes(3, on("ecuA.can[0].mac").signal("canErrorStateChanged").within(0.05)))
+        // An unstuffed 8-byte CBFF takes 100 nominal bits through ACK.
+        .meanwhile(exactlyTimes(127, on("bus").signal("canAckContributor")
+            .filterEvent([](const MatchContext& c) {
+                if (!recovering)
+                    return false;
+                if (c.event.value != 2 || c.event.time != recovery.lastOccurrence + SimTime(200, SIMTIME_US))
+                    throw cRuntimeError("Expected only ECU C to acknowledge the peer frame at its ACK boundary");
+                recovery.lastAck = c.event.time;
+                ++recovery.peerAcks;
+                return true;
+            }).within(0.05)))
         .meanwhile(exactlyTimes(33, on("ecuA.can[0].mac").signal("canTecChanged").within(0.05)))
         .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canRecChanged")
             .filterEvent([](const MatchContext& c) {
@@ -79,18 +78,23 @@ Define_ProtocolTestProgram()
                 return true;
             }).within(0.05)))
         .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canErrorStateChanged")
-            .filterEvent([](const MatchContext& c) { return busOff && c.event.value == CAN_ERROR_ACTIVE; }).within(0.05)))
-        .meanwhile(atLeastTimes(100, on("ecuB.can[0].mac").signal("packetSentToLower")
-            .filterEvent([](const MatchContext&) { return busOff; }).within(0.05)))
+            .filterEvent([](const MatchContext& c) { return recovering && c.event.value == CAN_ERROR_ACTIVE; }).within(0.05)))
+        .meanwhile(exactlyTimes(127, on("ecuB.can[0].mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext&) { return recovering; }).within(0.05)))
         .meanwhile(never(on("ecuA.can[0].mac").signal("packetSentToLower")
-            .filterEvent([](const MatchContext&) { return busOff; }).within(0.05)))
+            .filterEvent([](const MatchContext&) { return recovering; }).within(0.05)))
+        .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.value == CAN_ERROR_PASSIVE && lastTec == 128 && lastTecTime == c.event.time;
+                  })
+                  .within(0.01))
         .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.value != CAN_BUS_OFF)
                           return false;
                       if (latestRec == 0 || lastTec != 256 || lastTecTime != c.event.time) return false;
-                      observedRecessive = 0;
-                      busOff = true;
+                      busOff = c.event.time;
+                      recovering = true;
                       return true;
                   })
                   .describe("ecuA enters BUS_OFF at TEC=256")
@@ -103,10 +107,12 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.value != CAN_ERROR_ACTIVE)
                           return false;
-                      busOff = false;
-                      return tecReset == c.event.time && recReset == c.event.time && latestRec == 0 && observedRecessive >= 128;
+                      recovering = false;
+                      return tecReset == c.event.time && recReset == c.event.time && latestRec == 0 &&
+                             recovery.restart == busOff && recovery.occurrences == 128 &&
+                             recovery.peerAcks == 127 && recovery.lastOccurrence == c.event.time;
                   })
-                  .describe("ecuA recovers after at least 128 modeled recessive sequences")
+                  .describe("ecuA recovers on the last of 128 modeled recessive sequences")
                   .within(0.03));
 }
 
@@ -122,7 +128,7 @@ import inet.linklayer.can.mac.CanMac;
 
 simple RecoveryTestMac extends CanMac { @class(RecoveryTestMac); }
 
-simple SaturatedRecoveryObserver extends CanPhy { @class(SaturatedRecoveryObserver); }
+simple RecoveryObserver extends CanPhy { @class(::RecoveryObserver); }
 
 network CanSaturatedBusOffNet
 {
@@ -147,7 +153,7 @@ seed-set = 0
 *.bus.nominalBitrate = 500kbps
 *.ecu*.can[0].bitrate = 500kbps
 *.ecuA.can[0].mac.typename = "RecoveryTestMac"
-*.ecuA.can[0].phy.typename = "SaturatedRecoveryObserver"
+*.ecuA.can[0].phy.typename = "RecoveryObserver"
 *.ecu*.can[0].phy.stuffingMode = "none"
 
 *.ecuA.can[0].phy.errorFrameSchedule = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32"
