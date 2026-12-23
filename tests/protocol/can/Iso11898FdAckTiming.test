@@ -6,8 +6,10 @@ accepts a second recessive CRC delimiter bit or two overlapping dominant
 ACK samples, but rejects a missing ACK or three dominant samples.
 
 %includes:
+#include <cmath>
 #include "ProtocolTest.h"
 #include "../../CanObservedPhy.h"
+#include "../../CanObservedBus.h"
 #include "inet/linklayer/can/common/CanTag_m.h"
 
 %global:
@@ -25,8 +27,22 @@ Define_ProtocolTestProgram()
     auto at = [](simtime_t time) {
         return [time](const MatchContext& c) { return c.event.time == time; };
     };
+    auto endpoint = [](double expected) {
+        return [expected](const MatchContext& c) { return std::fabs(c.event.value - expected) < 1e-12; };
+    };
     // Port zero's sample is encoded as 1 for dominant and 0 for recessive.
     return ProtocolTest("iso11898_fd_ack_timing")
+        // Calculated local ACK intervals are reported when scheduled.
+        .meanwhile(exactlyTimes(1, on("first.bus").signal("observedAckStart1").filterEvent(endpoint(0.001083245)).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("first.bus").signal("observedAckEnd1").filterEvent(endpoint(0.001085245)).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("second.bus").signal("observedAckStart1").filterEvent(endpoint(0.003083255)).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("second.bus").signal("observedAckEnd1").filterEvent(endpoint(0.003085255)).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("miss.bus").signal("observedAckStart1").filterEvent(endpoint(0.007084255)).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("miss.bus").signal("observedAckEnd1").filterEvent(endpoint(0.007086255)).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("overlap.bus").signal("observedAckStart1").filterEvent(endpoint(0.00508255)).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("overlap.bus").signal("observedAckEnd1").filterEvent(endpoint(0.00508455)).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("overlap.bus").signal("observedAckStart2").filterEvent(endpoint(0.00508335)).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("overlap.bus").signal("observedAckEnd2").filterEvent(endpoint(0.00508535)).within(0.011)))
         .meanwhile(exactlyTimes(1, on("first.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(1084000, SIMTIME_NS))).within(0.011)))
         .meanwhile(exactlyTimes(1, on("first.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(1086000, SIMTIME_NS))).within(0.011)))
         .meanwhile(exactlyTimes(1, on("second.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(3084000, SIMTIME_NS))).within(0.011)))
@@ -45,6 +61,14 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(1, on("tooLong.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(9086000, SIMTIME_NS))).within(0.011)))
         .meanwhile(exactlyTimes(1, on("tooLong.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(9088000, SIMTIME_NS))).within(0.011)))
         .meanwhile(exactlyTimes(1, on("tooLong.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("miss.sender.can[0].phy").signal("observedDetectorActiveFlag").filterValue(1).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("tooLong.sender.can[0].phy").signal("observedDetectorActiveFlag").filterValue(1).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("tooLong.receiver[0].can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT)
+            .filterEvent(at(SimTime(9088500, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("tooLong.receiver[1].can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT)
+            .filterEvent(at(SimTime(9088500, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("tooLong.receiver[2].can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT)
+            .filterEvent(at(SimTime(9088500, SIMTIME_NS))).within(0.011)))
         .meanwhile(never(reception("tooLong.receiver[1].can[0].mac").within(0.011)))
         .meanwhile(never(reception("tooLong.receiver[2].can[0].mac").within(0.011)))
         .meanwhile(never(error("first.sender.can[0].mac").within(0.011)))
@@ -58,7 +82,10 @@ Define_ProtocolTestProgram()
         .once(completion("first.sender.can[0].mac").filterEvent(at(SimTime(1100500, SIMTIME_NS))).within(0.001))
         .once(reception("second.receiver[0].can[0].mac").within(0.003))
         .once(completion("second.sender.can[0].mac").filterEvent(at(SimTime(3102500, SIMTIME_NS))).within(0.001))
-        .once(reception("overlap.receiver[1].can[0].mac").within(0.003))
+        // With aggregate reception both receivers validate one nominal bit before sender completion.
+        .unordered({
+            reception("overlap.receiver[0].can[0].mac").filterEvent(at(SimTime(5100500, SIMTIME_NS))).within(0.003),
+            reception("overlap.receiver[1].can[0].mac").filterEvent(at(SimTime(5100500, SIMTIME_NS))).within(0.003)})
         .once(completion("overlap.sender.can[0].mac").filterEvent(at(SimTime(5102500, SIMTIME_NS))).within(0.001))
         .once(error("miss.sender.can[0].mac").filterEvent(at(SimTime(7086500, SIMTIME_NS))).within(0.003))
         .once(error("tooLong.sender.can[0].mac").filterEvent(at(SimTime(9088500, SIMTIME_NS))).within(0.003));
@@ -73,6 +100,8 @@ import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
 import inet.physicallayer.wired.can.CanPhy;
 
+simple CanObservedBus extends CanBus { @class(::CanObservedBus); }
+
 simple CanObservedPhy extends CanPhy
 {
     parameters:
@@ -84,7 +113,7 @@ module CanFdAckTestLink
     parameters:
         int receivers = default(1);
     submodules:
-        bus: CanBus;
+        bus: CanObservedBus;
         sender: CanNode;
         receiver[receivers]: CanNode;
     connections:
@@ -120,6 +149,7 @@ simtime-resolution = ps
 *.tooLong.bus.nodePositions = "0, 10, 170, 360"
 
 *.*.sender.can[0].phy.typename = "CanObservedPhy"
+*.*.receiver[*].can[0].phy.typename = "CanObservedPhy"
 *.*.sender.numApps = 1
 *.*.sender.can[0].mac.oneShotMode = true
 *.*.sender.app[0].frameFormat = "fbff"

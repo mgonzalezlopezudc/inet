@@ -20,6 +20,15 @@
 namespace inet {
 namespace physicallayer {
 
+/** Local ACK interval reported as details of canAckPulseScheduled. */
+struct INET_API CanAckPulse : public cObject
+{
+    const simtime_t start;
+    const simtime_t end;
+
+    CanAckPulse(simtime_t start, simtime_t end) : start(start), end(end) {}
+};
+
 /**
  * Shared wired-AND Controller Area Network (CAN) bus physical medium model.
  *

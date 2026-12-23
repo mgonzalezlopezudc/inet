@@ -987,8 +987,10 @@ void CanBus::resolveArbitration()
                     const auto quantum = SimTime(1.0 / (rxCfg.nominalBitrate.get() * rxCfg.timeQuanta));
                     ackPulses[i] = {start, start + quantum * rxCfg.timeQuanta};
                     static const simsignal_t ackPulseSignal = registerSignal("canAckPulseScheduled");
-                    if (hasListeners(ackPulseSignal))
-                        emit(ackPulseSignal, static_cast<long>(i));
+                    if (hasListeners(ackPulseSignal)) {
+                        CanAckPulse details(start, ackPulses[i].end);
+                        emit(ackPulseSignal, static_cast<long>(i), &details);
+                    }
                 }
             }
             else if (rxCfg.checkEnabled && rxCfg.nominalBitrate != txNom) {
@@ -1433,7 +1435,10 @@ void CanBus::scheduleXlAckValidation(simtime_t eofEnd)
             continue;
         const auto& timing = portTiming[port];
         const auto phaseSeg2 = ((pulse.end - pulse.start) / timing.timeQuanta) * timing.phaseSeg2;
-        if (isAckDominantAt(pulse.end - phaseSeg2, port))
+        const bool dominant = isAckDominantAt(pulse.end - phaseSeg2, port);
+        static const simsignal_t sampleSignal = registerSignal("canReceiverXlAckSample");
+        emit(sampleSignal, 2L * port + (dominant ? 1L : 0L));
+        if (dominant)
             scheduleReceiverTrailerEvent(port, ReceiverTrailerAction::DELIVER, pulse.end, eofEnd);
     }
 }
@@ -1497,6 +1502,10 @@ void CanBus::scheduleReceiverTrailer(bool acknowledged, simtime_t eofEnd, simtim
             const bool penultimateBit = senderTime >= eofEnd - 2 * nominalBitTime && senderTime < eofEnd - nominalBitTime;
             const bool fault = globalFault && ((finalBit && activeFrame->getDominantFinalEofBit()) ||
                 (penultimateBit && activeFrame->getDominantPenultimateEofBit()));
+            if (fault) {
+                static const simsignal_t faultSignal = registerSignal("canReceiverEofFault");
+                emit(faultSignal, 2L * port + (finalBit ? 1L : 0L));
+            }
             if (fault || isAckDominantAt(sample, port)) {
                 if (remaining > 1 || !signalling)
                     fail();
@@ -1577,6 +1586,8 @@ void CanBus::handleReceiverTrailerEvent(cMessage *timer, const ReceiverTrailerEv
                 armIdleRecessiveTimerIfNeeded();
                 return;
             }
+            static const simsignal_t overloadSignal = registerSignal("canReceiverOverload");
+            emit(overloadSignal, static_cast<long>(port));
             if (phase == BusPhase::ERROR_OVERLOAD && !currentErrorIsOverload) {
                 setPhase(BusPhase::ERROR_OVERLOAD);
                 currentErrorIsOverload = true;

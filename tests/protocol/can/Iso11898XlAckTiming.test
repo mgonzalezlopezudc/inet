@@ -8,8 +8,10 @@ clock withholds its ACK. Both nodes disable error signalling so the
 mismatch does not abort the frame before the ACK slot.
 
 %includes:
+#include <cmath>
 #include "ProtocolTest.h"
 #include "../../CanObservedPhy.h"
+#include "../../CanObservedBus.h"
 #include "inet/linklayer/can/common/CanTag_m.h"
 
 %global:
@@ -27,8 +29,20 @@ Define_ProtocolTestProgram()
     auto at = [](simtime_t time) {
         return [time](const MatchContext& c) { return c.event.time == time; };
     };
+    auto intervalEndpoint = [](double expected) {
+        return [expected](const MatchContext& c) { return std::fabs(c.event.value - expected) < 1e-12; };
+    };
     // Port zero's sample is encoded as 1 for dominant and 0 for recessive.
     return ProtocolTest("iso11898_xl_ack_timing")
+        // Calculated local intervals are reported when the bus schedules them.
+        .meanwhile(exactlyTimes(1, on("onTime.bus").signal("observedAckStart1").filterEvent(intervalEndpoint(0.001064345)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("onTime.bus").signal("observedAckEnd1").filterEvent(intervalEndpoint(0.001066345)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("late.bus").signal("observedAckStart1").filterEvent(intervalEndpoint(0.003064355)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("late.bus").signal("observedAckEnd1").filterEvent(intervalEndpoint(0.003066355)).within(0.009)))
+        // Exclude the initial integration at startup. The rate mismatch is evaluated at arbitration.
+        .meanwhile(exactlyTimes(1, on("reject.bus").signal("canProtocolException").filterValue(3)
+            .filterEvent(at(SimTime(5, SIMTIME_MS))).within(0.009)))
+        .meanwhile(never(on("reject.bus").signal("observedAckStart1").within(0.009)))
         .meanwhile(exactlyTimes(1, on("onTime.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(1065100, SIMTIME_NS))).within(0.009)))
         .meanwhile(exactlyTimes(1, on("late.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(3065100, SIMTIME_NS))).within(0.009)))
         .meanwhile(exactlyTimes(1, on("reject.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(5065100, SIMTIME_NS))).within(0.009)))
@@ -38,7 +52,10 @@ Define_ProtocolTestProgram()
         // With error signalling enabled, validation precedes EOF by one nominal bit.
         .meanwhile(exactlyTimes(1, reception("laterSample.receiver[0].can[0].mac").filterEvent(at(SimTime(5079600, SIMTIME_NS))).within(0.009)))
         .meanwhile(exactlyTimes(1, completion("laterSample.sender.can[0].mac").filterEvent(at(SimTime(5081600, SIMTIME_NS))).within(0.009)))
-        .meanwhile(never(error("laterSample.sender.can[0].mac").within(0.009)))
+        .meanwhile(never(on("laterSample.sender.can[0].mac").signal("canTecChanged").within(0.009)))
+        // Active-flag status is carried by the bus indication to the detector.
+        .meanwhile(exactlyTimes(1, on("late.sender.can[0].phy").signal("observedDetectorActiveFlag").filterValue(1).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("delimiter.sender.can[0].phy").signal("observedDetectorActiveFlag").filterValue(1).within(0.009)))
         .meanwhile(exactlyTimes(1, on("late.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.009)))
         .meanwhile(exactlyTimes(1, on("reject.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.009)))
         .meanwhile(exactlyTimes(1, on("delimiter.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME).within(0.009)))
@@ -67,6 +84,8 @@ import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
 import inet.physicallayer.wired.can.CanPhy;
 
+simple CanObservedBus extends CanBus { @class(::CanObservedBus); }
+
 simple CanObservedPhy extends CanPhy
 {
     parameters:
@@ -78,7 +97,7 @@ module CanXlAckTestLink
     parameters:
         int receivers = default(1);
     submodules:
-        bus: CanBus;
+        bus: CanObservedBus;
         sender: CanNode;
         receiver[receivers]: CanNode;
     connections:
@@ -111,6 +130,7 @@ simtime-resolution = ps
 *.laterSample.bus.nodePositions = "0, 151"
 *.late.bus.nodePositions = "0, 151"
 *.delimiter.bus.nodePositions = "0, 10, 170"
+*.*.sender.can[0].phy.xlDataBitrate = 10Mbps
 *.reject.receiver[0].can[0].phy.xlDataBitrate = 2Mbps
 *.reject.**.mac.errorSignalling = false
 *.onTime.**.mac.errorSignalling = false
@@ -119,6 +139,7 @@ simtime-resolution = ps
 *.laterSample.sender.can[0].phy.phaseSeg1 = 7
 *.laterSample.sender.can[0].phy.phaseSeg2 = 3
 *.*.sender.can[0].phy.typename = "CanObservedPhy"
+*.*.receiver[*].can[0].phy.typename = "CanObservedPhy"
 *.*.sender.numApps = 1
 *.*.sender.can[0].mac.oneShotMode = true
 *.*.sender.app[0].frameFormat = "xl"

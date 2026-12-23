@@ -19,6 +19,7 @@ Define_ProtocolTestProgram()
     static int winningFrames = 0;
     static bool invalidWinner = false;
     return ProtocolTest("iso11898_can_xl_priority_and_vcid")
+        .meanwhile(exactlyTimes(3, on("ecuD.can[0].mac").signal("packetReceivedFromLower").within(0.004)))
         .meanwhile(exactlyTimes(3, on("ecuD.can[0].mac").signal("packetReceivedFromLower")
             .filterEvent([](const MatchContext& c) {
                 auto h = c.event.packet->peekAtFront<CanFrameHeader>();

@@ -43,8 +43,11 @@ simple CanBus extends SimpleModule like ICanBus
         bool reportArbitrationLossAtBitTime = default(false); // delay CAN_SIG_ARB_LOST notifications until the exact losing bit time
         @signal[canReceiverSample](type=long); // Analytical samples emitted in calculation order, 2 * port index + level
         @signal[canReceiverSampleTime](type=simtime_t); // Analytical offset from SOF, immediately after canReceiverSample
+        @signal[canReceiverXlAckSample](type=long); // Calculated XL receiver validation sample, 2 * port + dominant level
+        @signal[canReceiverEofFault](type=long); // Calculated dominant fault sample, 2 * port + 1 for final EOF or + 0 for penultimate EOF
+        @signal[canReceiverOverload](type=long); // Receiver port reacting to a dominant final EOF bit
         @signal[canReceiverAckDelimiter](type=long); // Analytical receiver delimiter sample: 2 * port index + dominant level
-        @signal[canAckPulseScheduled](type=long); // Receiver port whose analytical ACK pulse was scheduled
+        @signal[canAckPulseScheduled](type=long); // Receiver port, with the local interval in CanAckPulse details
         @signal[canReceiverResync](type=long); // Nonzero correction in time quanta, after the corresponding canReceiverSample
         @signal[canProtocolException](type=long); // 2 * port index + 1 on entry, + 0 after reintegration
         @signal[canWireValidationError](type=long); // Error type found by the shared wire bitstream validator

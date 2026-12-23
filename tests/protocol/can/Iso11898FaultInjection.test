@@ -36,6 +36,8 @@ class FaultWireObserver : public CanBus {
         if (signal && signal->getSignalType() == CAN_SIG_ARB_BID) {
             auto packet = check_and_cast<Packet *>(signal->getEncapsulatedPacket());
             auto header = packet->peekAtFront<CanFrameHeader>();
+            if (header->getCanId() == 0x556)
+                emit(registerSignal("observedFinalEofInjection"), signal->getDominantFinalEofBit() ? 1L : 0L);
             if (header->getCanId() == 0x555) {
                 auto payload = packet->peekDataAt<BytesChunk>(header->getChunkLength(), B(header->getPayloadLength()));
                 auto expected = CanBitTiming::buildFrameBitstream(*header, payload->getBytes(), true);
@@ -75,6 +77,10 @@ Define_ProtocolTestProgram()
     static int eofAttempts = 0;
 
     return ProtocolTest("iso11898_fault_injection")
+        .meanwhile(exactlyTimes(1, on("bus").signal("observedFinalEofInjection").filterValue(1)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(430, SIMTIME_MS); }).within(0.45)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("observedFinalEofInjection").filterValue(0)
+            .filterEvent([](const MatchContext& c) { return c.event.time > SimTime(430, SIMTIME_MS); }).within(0.45)))
         .meanwhile(exactlyTimes(1, on("bus").signal("observedSdtCorruption").filterValue(1).within(0.42)))
         .meanwhile(exactlyTimes(2, on("ecuEof.can[0].mac").signal("packetSentToLower")
             .filterEvent([](const MatchContext& c) {

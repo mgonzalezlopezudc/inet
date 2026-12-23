@@ -32,6 +32,7 @@ Define_ProtocolTestProgram()
     static const simtime_t manualRecoveryTime = SimTime(25, SIMTIME_MS) + SimTime(2816, SIMTIME_US);
 
     static bool manualBusOff = false;
+    static simtime_t fdExceptionEntry = SIMTIME_ZERO;
     return ProtocolTest("iso11898_controller_modes")
         .meanwhile(exactlyTimes(1, on("restricted.bus").signal("canAckContributor").filterValue(1).within(0.004)))
         .meanwhile(exactlyTimes(1, on("xlOnly.bus").signal("canWireValidationError").filterValue(CAN_ERR_PCRC)
@@ -59,9 +60,12 @@ Define_ProtocolTestProgram()
                                        .describe("only the uncorrupted XL frame completes")
                                        .within(0.009)))
         .meanwhile(exactlyTimes(1, on("fdException.bus").signal("canProtocolException").filterValue(3)
-            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(8, SIMTIME_MS) && c.event.time <= SimTime(8032, SIMTIME_US); }).within(0.015)))
+            .filterEvent([](const MatchContext& c) { if (c.event.time < SimTime(8, SIMTIME_MS) || c.event.time > SimTime(8032, SIMTIME_US))
+                    return false;
+                fdExceptionEntry = c.event.time;
+                return true; }).within(0.015)))
         .meanwhile(exactlyTimes(1, on("fdException.bus").signal("canProtocolException").filterValue(2)
-            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(8022, SIMTIME_US) && c.event.time < SimTime(11, SIMTIME_MS); }).within(0.015)))
+            .filterEvent([](const MatchContext& c) { return fdExceptionEntry != SIMTIME_ZERO && c.event.time >= fdExceptionEntry + SimTime(22, SIMTIME_US) && c.event.time < SimTime(11, SIMTIME_MS); }).within(0.015)))
         .meanwhile(exactlyTimes(1, on("fdFormError.receiver.can[0].phy").signal("observedDetectorErrorType")
             .filterValue(CAN_ERR_FORM).filterEvent([](const MatchContext& c) { return c.event.time == SimTime(9032, SIMTIME_US); }).within(0.015)))
         .meanwhile(never(on("fdException.receiver.can[0].mac").signal("canRecChanged").within(0.015)))

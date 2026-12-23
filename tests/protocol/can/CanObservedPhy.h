@@ -19,6 +19,8 @@ class CanObservedPhy : public inet::physicallayer::CanPhy
         if (message->arrivedOn("phys$i")) {
             const auto *signal = omnetpp::check_and_cast<CanSignal *>(message);
             if (signal->getSignalType() == CAN_SIG_ACK_ERROR || signal->getSignalType() == CAN_SIG_ERROR_FRAME) {
+                if (signal->isErrorDetector())
+                    emit(registerSignal("observedDetectorActiveFlag"), signal->getActiveErrorFlag() ? 1L : 0L);
                 emit(registerSignal("observedTxError"), signal->isErrorDetector() ? long(signal->getSignalType()) : -long(signal->getSignalType()));
                 emit(registerSignal("observedErrorType"), long(signal->getErrorType()));
                 emit(registerSignal("observedDetectorErrorType"), signal->isErrorDetector() ? long(signal->getErrorType()) : -long(signal->getErrorType()));

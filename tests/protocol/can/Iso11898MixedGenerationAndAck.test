@@ -7,16 +7,21 @@ and ecuD (canFdTolerant):
 1. t = 1 ms: ecuA sends CAN XL (1 B, 500k/10M, txTime = 31*2us + 134*0.1us = 75.4 us).
    ecuB is listen-only, ecuC (canFd) and ecuD (canFdTolerant) enter Protocol Exception.
    No eligible ACK receiver -> ACK error at the end of the ACK slot (23 nominal and 134 data bit times = 59.4 us).
+   The untimed ACK decision does not expose a sampled recessive level.
 2. t = 5 ms: ecuA sends CAN FD (8 B). ecuC (canFd) ACKs; ecuB (listenOnly) receives
    the frame; ecuD (canFdTolerant) enters Protocol Exception (does not receive).
-3. t = 10 ms: ecuA sends CBFF (8 B). ecuD has exited Protocol Exception after 11
-   recessive bits and receives CBFF alongside ecuC and ecuB.
+3. t = 10 ms: ecuA sends CBFF (8 B). ecuD has exited Protocol Exception
+   and receives CBFF alongside ecuC and ecuB. The test checks reintegration
+   times, but does not observe the individual recessive bits or a reset.
 4. t = 15 ms: ecuB attempts to transmit in listenOnlyMode -> never transmits.
 
 %includes:
 #include <cmath>
 #include "ProtocolTest.h"
 #include "../../CanObservedPhy.h"
+#include "../../CanTestChecks.h"
+#include "inet/queueing/contract/IPacketQueue.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 
 %global:
@@ -34,11 +39,14 @@ Define_ProtocolTestProgram()
         // B is listen-only and D is in exception, leaving C as the sole ACK source.
         .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canPayloadBytesSent")
             .filterEvent([](const MatchContext& c) { return c.event.time > SimTime(5, SIMTIME_MS) && c.event.time < SimTime(6, SIMTIME_MS); }).within(0.016)))
-        .meanwhile(exactlyTimes(1, on("ecuA.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_ACK).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("ecuA.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_ACK)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(1059400, SIMTIME_NS); }).within(0.016)))
         .meanwhile(exactlyTimes(1, on("bus").signal("canProtocolException").filterValue(5)
             .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(1, SIMTIME_MS) && c.event.time < SimTime(2, SIMTIME_MS); }).within(0.016)))
         .meanwhile(exactlyTimes(1, on("bus").signal("canProtocolException").filterValue(4)
             .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(1093400, SIMTIME_NS); }).within(0.016)))
+        // This unstuffed, untimed model reports incompatible D at SOF and
+        // checks its reintegration timestamp, not its sampled bit sequence.
         // D integrates once per incompatible frame. The FD ACK ends at
         // 5.0845 ms, followed by 11 nominal recessive bits (22 us).
         .meanwhile(exactlyTimes(6, on("bus").signal("canProtocolException")
@@ -109,6 +117,12 @@ Define_ProtocolTestProgram()
                   })
                   .describe("canFdTolerant ecuD exits Protocol Exception and receives CBFF")
                   .within(0.015))
+        .act(action().at(0.0151).run("ecuB.can[0].queue", [](cModule *module) {
+            auto *queue = check_and_cast<inet::queueing::IPacketQueue *>(module);
+            CAN_CHECK(queue->getNumPackets() == 1);
+            const auto request = queue->getPacket(0)->findTag<CanReq>();
+            CAN_CHECK(request != nullptr && request->getCanId() == 0x400);
+        }).describe("the listen-only controller has received its configured request"))
         // 4. listenOnly ecuB never transmits even when app submits at t=15ms
         .never(on("ecuB.can[0].mac").signal("packetSentToLower")
                    .describe("listenOnlyMode ecuB never transmits")
@@ -152,6 +166,8 @@ seed-set = 0
 *.ecu*.can[0].bitrate = 500kbps
 *.ecu*.can[0].phy.fdDataBitrate = 2Mbps
 *.ecu*.can[0].phy.xlDataBitrate = 10Mbps
+# Approximate timing: removes dynamic stuff bits; the Classical endpoint below
+# is 100 unstuffed nominal bits and is not the endpoint of the stuffed wire frame.
 *.ecu*.can[0].phy.stuffingMode = "none"
 
 *.ecuA.can[0].mac.controllerCapability = "canXl"
@@ -189,6 +205,7 @@ seed-set = 0
 *.ecuB.app[0].receiveEnabled = true
 
 *.ecuC.can[0].mac.controllerCapability = "canFd"
+*.ecuC.can[0].mac.protocolExceptionHandling = true
 *.ecuC.numApps = 1
 *.ecuC.app[0].sendCount = 0
 *.ecuC.app[0].receiveEnabled = true

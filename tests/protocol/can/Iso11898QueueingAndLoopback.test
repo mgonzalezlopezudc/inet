@@ -21,12 +21,24 @@ INET CAN MAC queueing, retry reselection, loopback, and RX buffer (PR 7a/7b):
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 #include "inet/linklayer/can/common/CanTag_m.h"
+#include "inet/physicallayer/wired/can/CanBus.h"
+#include "inet/physicallayer/wired/can/CanSignal_m.h"
 
 %global:
 
 using namespace inet;
 using namespace inet::can;
 using namespace inet::protocoltest;
+
+class LoopbackBidObserver : public inet::physicallayer::CanBus {
+    void handleMessage(cMessage *msg) override {
+        auto *signal = dynamic_cast<inet::physicallayer::CanSignal *>(msg);
+        if (signal && signal->getSignalType() == inet::physicallayer::CAN_SIG_ARB_BID)
+            emit(registerSignal("observedBidPort"), (long)msg->getArrivalGate()->getIndex());
+        CanBus::handleMessage(msg);
+    }
+};
+Define_Module(LoopbackBidObserver);
 
 Define_ProtocolTestProgram()
 {
@@ -45,6 +57,7 @@ Define_ProtocolTestProgram()
                 auto ind = c.event.packet->findTag<CanInd>();
                 return ind != nullptr && ind->getCanId() == 0x500;
             }).within(0.018)))
+        .meanwhile(never(on("bus").signal("observedBidPort").filterValue(3).within(0.0115)))
         // Observe the entire scenario, including emissions before sequential steps.
         .meanwhile(exactlyTimes(1, on("rxSink.can[0].mac").signal("packetReceivedFromLower")
             .filterEvent([](const MatchContext& c) {
@@ -143,11 +156,12 @@ EV << "iso11898_queueing_and_loopback compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+simple LoopbackBidObserver extends CanBus { @class(LoopbackBidObserver); }
 
 network CanQueueingLoopbackNet
 {
     submodules:
-        bus: CanBus { @display("p=350,250"); }
+        bus: LoopbackBidObserver { @display("p=350,250"); }
         ecuA: CanNode { @display("p=100,100"); }
         ecuB: CanNode { @display("p=200,100"); }
         ecuC: CanNode { @display("p=300,100"); }

@@ -23,6 +23,12 @@ Define_ProtocolTestProgram()
         return [ns](const MatchContext& c) { return c.event.time == SimTime(ns, SIMTIME_NS); };
     };
     return ProtocolTest("iso11898_receiver_trailer_sampling")
+        // Port 1 reports the calculated bit position before the scheduled reaction.
+        .meanwhile(exactlyTimes(1, on("penultimate.bus").signal("canReceiverEofFault").filterValue(2).within(0.012)))
+        .meanwhile(never(on("penultimate.bus").signal("canReceiverOverload").within(0.012)))
+        .meanwhile(exactlyTimes(1, on("finalBit.bus").signal("canReceiverEofFault").filterValue(3).within(0.012)))
+        .meanwhile(exactlyTimes(1, on("finalBit.bus").signal("canReceiverOverload").filterValue(1).within(0.012)))
+        .meanwhile(exactlyTimes(1, on("xlLocalAck.bus").signal("canReceiverXlAckSample").filterValue(3).within(0.012)))
         .meanwhile(exactlyTimes(1, on("xl.bus").signal("canReceiverAckDelimiter").filterValue(3)
             .filterEvent([](const MatchContext& c) { return c.event.time > SimTime(9, SIMTIME_MS) && c.event.time < SimTime(9088, SIMTIME_US); }).within(0.012)))
         .meanwhile(exactlyTimes(1, on("xl.bus").signal("canProtocolException").filterValue(3)

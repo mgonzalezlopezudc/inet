@@ -32,6 +32,7 @@ Define_ProtocolTestProgram()
     };
 
     return ProtocolTest("iso11898_nominal_sampling")
+        .meanwhile(never(on("slipped.bus").signal("canAckContributor").filterValue(1).within(0.007)))
         // These observations are produced by the analytical receiver in calculation order.
         .meanwhile(exactlyTimes(1, on("slipped.bus").signal("canReceiverSample")
             .filterEvent([](const MatchContext& c) {
