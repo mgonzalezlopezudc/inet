@@ -1,0 +1,56 @@
+%description:
+During wakeup collision monitoring, two overlapping frame prefixes traverse
+an active star. Observe the receiving PHY's combined dominant level during
+the 500 ns collision qualification interval. Ordinary reception does not
+expose a combined level.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    struct LevelObserver : cListener {
+        std::vector<std::pair<simtime_t, bool>> levels;
+        void receiveSignal(cComponent *, simsignal_t, bool low, cObject *) override {
+            levels.emplace_back(simTime(), low);
+        }
+    };
+    auto level = std::make_shared<LevelObserver>();
+    return ProtocolTest("star_collision_level")
+        .act(action().at(0).run<FlexRayPhy>("node[2].flexray.phyA", [level](FlexRayPhy& phy) { phy.subscribe("collisionWireLow", level.get()); }))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(3, SIMTIME_US), FLEXRAY_WAKEUP))
+        .act(action().at(10026e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0); }))
+        .act(action().at(10026.2e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0); }))
+        .act(action().at(10027e-6).run<FlexRayPhy>("node[2].flexray.phyA", [level](FlexRayPhy& phy) {
+            phy.unsubscribe("collisionWireLow", level.get());
+            if (level->levels.empty() || level->levels.front() != std::make_pair(SimTime(10026250, SIMTIME_NS), true))
+                throw cRuntimeError("Combined collision level must become dominant when the first prefix arrives");
+            for (const auto& [time, low] : level->levels)
+                if (time < SimTime(10026750, SIMTIME_NS) && !low)
+                    throw cRuntimeError("Overlapping dominant prefixes must remain dominant through collision qualification");
+        }).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            if (host.receivedStarts[0] != std::vector<simtime_t>{SimTime(10026250, SIMTIME_NS), SimTime(10026450, SIMTIME_NS)})
+                throw cRuntimeError("Both star contributions must reach the monitoring PHY");
+        }));
+}
+
+%activity:
+EV << "star_collision_level compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayStarTestNetwork
+simtime-resolution = fs
+sim-time-limit = 11ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/><node name='node[2]' channels='A' pdListenTimeout='400242' pRateCorrectionOut='121'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST star_collision_level: PASS

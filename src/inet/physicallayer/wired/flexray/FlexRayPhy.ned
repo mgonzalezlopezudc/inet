@@ -33,6 +33,7 @@ simple FlexRayPhy extends SimpleModule
         @signal[packetReceivedFromLower](type=inet::Packet);
         @signal[channelIdle](type=simtime_t);
         @signal[remoteWakeup](type=long);
+        @signal[collisionWireLow](type=bool); // Combined incoming level while monitoring a wakeup collision.
         @signal[frameTransmissionStarted](type=long);
         @statistic[frameTransmissionStarted](record=vector);
     gates:

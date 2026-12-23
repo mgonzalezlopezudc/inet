@@ -66,6 +66,8 @@ class INET_API FlexRayPhy : public OperationalBase
     simsignal_t channelIdleSignal;
     /// Signal emitted with `1` when a remote wakeup pattern is detected while asleep.
     simsignal_t remoteWakeupSignal;
+    /// Combined incoming dominant level while wakeup collision monitoring is active.
+    simsignal_t collisionWireLowSignal;
     /// Self-message driving bit milestones, reception completion, and wire inspection.
     cMessage *wireTimer = nullptr;
     /// Self-message ending the active local wire transmission.

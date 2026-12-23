@@ -82,6 +82,7 @@ void FlexRayPhy::initialize(int stage)
         frameTransmissionStartedSignal = registerSignal("frameTransmissionStarted");
         channelIdleSignal = registerSignal("channelIdle");
         remoteWakeupSignal = registerSignal("remoteWakeup");
+        collisionWireLowSignal = registerSignal("collisionWireLow");
         wireTimer = new cMessage("wireTimer");
         wireTimer->setSchedulingPriority(-10);
         txEndTimer = new cMessage("txEndTimer");
@@ -420,6 +421,8 @@ void FlexRayPhy::examineWire()
         observeWakeup(frameActive ? WakeupActivity::FRAME : lowPulse ? WakeupActivity::LOW : WakeupActivity::IDLE);
         wireLow |= lowPulse;
         if (wireLow != drivenLow) {
+            if (monitorCollision)
+                emit(collisionWireLowSignal, wireLow);
             if (wireLow) {
                 lowStart = now;
                 if (monitorCollision)
