@@ -2,6 +2,10 @@
 Stop an integrated ECU across a wire start and shortening. It receives
 neither update nor payload while down. Restart it and require startup
 frames to establish a fresh schedule before host delivery resumes.
+Run 1 restarts both peers at a shifted epoch so the old schedule cannot
+produce the required cycle number, delivery time or payload.
+
+%extraargs: -r 0..1
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -36,7 +40,9 @@ Define_ProtocolTestProgram()
     auto received = std::make_shared<ReceivedStartup>();
     auto reintegrated = std::make_shared<bool>(false);
     auto id = std::make_shared<long>(-1);
-    return ProtocolTest("flexray_ttd_lifecycle")
+    const bool resetPeers = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+    ProtocolTest test("flexray_ttd_lifecycle");
+    test
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
@@ -54,7 +60,7 @@ Define_ProtocolTestProgram()
             .filterEvent([reintegrated](const MatchContext& c) {
                 auto *controller = check_and_cast<FlexRayController *>(c.event.node->getSubmodule("flexray")->getSubmodule("controller"));
                 return !*reintegrated || FlexRayTestSupport::state(*controller) != 1;
-            }).within(0.037)))
+            }).within(0.045)))
         .act(action().at(0.0453).run<FlexRayPhy>("node[1].flexray.phyA", [id](FlexRayPhy& phy) {
             *id = FlexRayTestSupport::sendFrame(phy, 6, 9, 0);
         }))
@@ -62,8 +68,12 @@ Define_ProtocolTestProgram()
         .act(action().at(0.0459).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (host.updates[0] != std::vector<simtime_t>{SimTime(45305125, SIMTIME_NS)})
                 throw cRuntimeError("Awake peer must observe the shortened wire signal");
-        }))
-        .act(action().at(0.046).run<ProtocolTester>("protocolTester", [](ProtocolTester& tester) {
+        }));
+    if (resetPeers) {
+        test.act(action().at(0.04595).stopNode("node[0]"))
+            .act(action().at(0.04596).stopNode("node[1]"));
+    }
+    test.act(action().at(0.046).run<ProtocolTester>("protocolTester", [](ProtocolTester& tester) {
             LifecycleOperation::StringMap parameters;
             auto operation = new ModuleStartOperation();
             operation->initialize(tester.getParentModule()->getSubmodule("node", 2), parameters);
@@ -71,8 +81,26 @@ Define_ProtocolTestProgram()
         }))
         .act(action().at(0.046001).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) { phy.subscribe("wireReceptionStarted", received.get()); phy.subscribe("packetReceivedFromLower", received.get()); }))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(46001, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
-        .act(FlexRayTestSupport::command("node[2].host", SimTime(46002, SIMTIME_US), FLEXRAY_RUN))
-        .once(on("node[2].flexray.controller").signal("startupGrid").within(0.015)
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(46002, SIMTIME_US), FLEXRAY_RUN));
+    if (resetPeers) {
+        // Shift the epoch by 46.5 ms, which is not an integer number of cycles.
+        test.act(action().at(0.0465).run<ProtocolTester>("protocolTester", [](ProtocolTester& tester) {
+            for (int i = 0; i < 2; ++i) {
+                LifecycleOperation::StringMap parameters;
+                auto operation = new ModuleStartOperation();
+                operation->initialize(tester.getParentModule()->getSubmodule("node", i), parameters);
+                tester.initiateOperation(operation);
+            }
+        }))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(46501, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(46501, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(46502, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(46502, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(46503, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(46570, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(46590, SIMTIME_US), 3, 0, {3, 4}));
+    }
+    return test.once(on("node[2].flexray.controller").signal("startupGrid").within(0.015)
             .assertEvent([received](const MatchContext&) {
                 for (const auto& first : received->completed)
                     for (const auto& second : received->starts)
@@ -80,7 +108,7 @@ Define_ProtocolTestProgram()
                             return true;
                 return false;
             }))
-        .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.03)
+        .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.04)
             .assertEvent([reintegrated, received](const MatchContext&) {
                 for (const auto& first : received->completed)
                     for (const auto& second : received->completed)
@@ -91,9 +119,12 @@ Define_ProtocolTestProgram()
                 return false;
             }))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
-            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 16, {1, 2}); }))
-        .act(action().at(0.081).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) { phy.unsubscribe("wireReceptionStarted", received.get()); phy.unsubscribe("packetReceivedFromLower", received.get()); }))
-        .act(action().at(0.081).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            .assertEvent([resetPeers](const MatchContext& c) {
+                return resetPeers ? c.event.time >= SimTime(86500, SIMTIME_US) && c.event.time < SimTime(87500, SIMTIME_US) &&
+                        FlexRayTestSupport::isPayload(c, 3, 0, 8, {3, 4}) : FlexRayTestSupport::isPayload(c, 3, 0, 16, {1, 2});
+            }))
+        .act(action().at(0.089).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) { phy.unsubscribe("wireReceptionStarted", received.get()); phy.unsubscribe("packetReceivedFromLower", received.get()); }))
+        .act(action().at(0.089).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
             if (!host.updates[0].empty())
                 throw cRuntimeError("Observed a wire update while the node was down");
         }));
@@ -105,12 +136,12 @@ EV << "flexray_ttd_lifecycle compiled\n";
 %inifile: omnetpp.ini
 [General]
 network = inet.tests.flexray.FlexRayPassiveTestNetwork
-sim-time-limit = 82ms
+sim-time-limit = 91ms
 simtime-resolution = fs
-seed-set = 0
+seed-set = ${0,1}
 *.numNodes = 3
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.node[2].hasStatus = true
+*.node[*].hasStatus = true
 *.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='A' pDelayCompensationA='7'/></cluster>")
 
 %contains: stdout
