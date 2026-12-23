@@ -13,6 +13,8 @@ flowchart LR
 
 The SHB headers follow ETSI TS 103 836-4-1 V2.2.1 Tables 2, 4, 7 and 13. The shared Vanetza subset includes the version and next-header nibbles, one-hop lifetime and hop fields, source position vector, and the 32-bit media-dependent field. The positive test carries BTP-B's next-header number and three application-independent marker bytes. Invalid protocol version and expired lifetime each cause a receive drop before upper delivery.
 
+The test checks the lifetime byte directly. Both `0x50` (20 × 50 ms) and `0x05` (1 × 1 s) encode one second under ETSI TS 103 836-4-1 V2.2.1 §9.6.4.
+
 With an 80 ms beacon interval and zero jitter, an SHB at 50 ms moves the periodic beacon to 130 ms. After transmission stops, the receiver's neighbor eligibility expires while the location remains. The ITS time origin is 40 ms below the 32-bit wrap. An old pre-wrap beacon replayed after the newer SHB cannot replace the post-wrap sample according to Annex C. The parent lacks a GeoNetworking router and upper-layer delivery path.
 
 | Run | Stimulus | Expected observation |

@@ -81,7 +81,7 @@ Define_ProtocolTest(geonetworking_shb)
                     const auto& position = shb->getSourcePosition();
                     const std::vector<uint8_t> expected = {0xaa, 0xaa, 3, 0, 0, 0, 0x89, 0x47, 0x11, 0, 0, 1};
                     const std::vector<int> priorities = {7, 5, 3, 1};
-                    return bytes == expected && GeoNetworking::decodeLifetime(lifetime) == SimTime(1) && mac->getTid() == priorities[trafficClass] &&
+                    return bytes == expected && (lifetime == 0x50 || lifetime == 0x05) && mac->getTid() == priorities[trafficClass] &&
                         position.latitude == 420000000 && position.longitude == -80000000 &&
                         packet->peekAt<GeoNetworkingCommonHeader>(offset + B(4))->getTrafficClass() == trafficClass;
                 }).within(0.005))
