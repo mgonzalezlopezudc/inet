@@ -40,3 +40,9 @@ The reference words were assembled in field order using 6.6.10–6.6.12 and the 
 The earlier 2026-12-11 audit run used the debug INET library and OMNeT++ 6.4. The resXL follow-up passed all 25 cases selected by `Iso11898*.test` and the three CAN unit cases `CanFrameVectors_1`, `CanBitTiming_1` and `CanProtocolPrinter_1`. The malformed-frame fixture and resXL regression used run 0 and seed set 0. Scalar records matched across nine paired CAN showcase configurations without a recessive resXL fault.
 
 The sampled Clause 7 path covers Classical CAN reception and the FD and XL phase transitions. The next timing step is to represent the transmitter's monitored signal and per-node ACK timing, which also provides a path for testing transmitter delay compensation. A CAN FD Light responder is a separate capability for commander/responder scenarios, with its own acceptance tests.
+
+## Sample timing and transmission confirmation
+
+[Rate-switch edges](../../../../../tests/protocol/can/Iso11898RateSwitchEdges.test) uses a 500 kbit/s nominal rate and a 2 Mbit/s data rate. The modeled receiver samples the bit-rate switch at 33.5 µs and the next bit at 34 µs. It reaches the CRC delimiter at 82 µs. The ACK observation 2 µs later belongs to the sender. That last check cannot establish where the receiver sampled the ACK. The values come from the simulated sampler and bus, so they cannot validate a physical waveform independently.
+
+[FD ACK timing](../../../../../tests/protocol/can/Iso11898FdAckTiming.test) requires a dominant sample at each of three distinct instants in the prolonged ACK case. [Transmitter delay compensation](../../../../../tests/protocol/can/Iso11898TransmitterDelayCompensation.test) assigns the two offsets to separate frame windows. The [ISO-TP tests](../../../../../tests/protocol/isotp/isotp-transport.md) use successful CAN completion to time the next transport request. They exercise the service boundary and are outside the ISO 11898-1 verdict.

@@ -1,6 +1,50 @@
 # Automotive test corrections
 
-The black-box review of `b95bba7d469708dfd4cdeb7254d711f891fab8b8` examined 208 files. The correction pass covered 203 checks with a demonstrated gap and six unresolved claims. The scope is executable tests, their fixtures, test helpers and explanations. Keep production and recorded simulation baselines unchanged.
+## Third review at `0cd81762d9`
+
+The review found a timing defect in ISO-TP and an invalid LIN description. The corrections also made CAN sampling, FlexRay synchronization, CAM sampling and GeoNetworking delivery visible at the points where the tests need them. Production changes in this round are listed below. No recorded expectations changed.
+
+The previous review left 128 findings in four categories. The new review examined all 219 previously selected files and three additional protocol fixtures. The 222 files contain 541 groups of related checks. Independent reviewers used the tests, their helpers and standards separately from the implementation investigation. Each reviewed test was checked for byte identity against this revision. Reviewers revisited edited fixtures after corrections. The grouping changed, so the two totals do not measure a percentage improvement.
+
+| Assessment | Groups | What follows |
+| --- | ---: | --- |
+| Supported standards claim | 199 | The observed behavior supports the particular claim in the fixture. |
+| Correct model regression | 299 | The test distinguishes the selected INET behavior. |
+| Insufficient observation | 39 | A different behavior could produce the same evidence. |
+| Unresolved interpretation | 4 | The text or ordering needed to decide the claim is missing or ambiguous. |
+
+The reviewers found no remaining invalid fixture, incorrect model regression or wrong expectation within those groups. The 43 open groups span 37 files. For example, a successful ACK exchange does not identify all receivers that drove the bus. A passing test run cannot fill that gap. Where a claim applies only to a discrete observation, the interval matters. The warning visualizer checks 100 one-millisecond samples after a repeat. A change between samples may escape.
+
+### Implementation findings and decisions
+
+- **LIN.** The [runtime fixture](../../python/inet/automotive/test_runtime.py) gives both slaves response-error signals and configurable frames. The [parser](../../python/inet/automotive/ldf.py) accepts the bounded node-attribute syntax and validates the declarations. It now rejects a publisher without any subscriber. LIN Specification Package 2.2A §9.2.3.1 uses square brackets for the list, which Table 9.2 defines as one or more occurrences. The existing abbreviated example without node attributes remains supported. Full LDF validation is outside this parser's scope.
+- **ISO-TP.** Submission can precede completion by arbitration, queueing and frame time. Timing separation from submission allowed the next request too early. The [MAC](../../src/inet/linklayer/can/mac/CanMac.cc) now reports successful transmission and internal loopback by packet tree ID. [ISO-TP](../../src/inet/transportlayer/isotp/IsoTp.cc) measures nonzero separation from the previous Consecutive Frame's completion, including across block boundaries. Local confirmation waits use N_As or N_Ar, separately configurable with one-second defaults. Peer waits use N_Bs or N_Cr. An early grant cannot replace a missing confirmation. This covers waits in segmented transfers. It does not add a service-user confirmation for every Single Frame or final Consecutive Frame. See the [transfer tests](../../tests/protocol/isotp/isotp-transport.md).
+- **CAN and FlexRay.** The new [CAN observations](../../doc/project/evidence/model/can/conformance.md#sample-timing-and-transmission-confirmation) expose the analytical sampler, acknowledgement and integration decisions. The [FlexRay measurement details](../../doc/project/evidence/model/flexray/notes.md#identifying-synchronization-samples) associate each deviation with a cycle, frame ID and channel. Neither change alters the calculation. The suspected same-ID passive-cycle case requires an injected frame outside a normally configured cluster. No correction to synchronization arithmetic was justified.
+- **CAM and GeoNetworking.** The generation check reports the position provider's timestamp before deciding whether to send. The [merge check](../../examples/automotive/merge/check.py) pairs it with the generated and received CAM across timestamp wrap. SUMO holds the pose between updates. Observing the timestamp at the provider read does not prove that the underlying position was independently determined at that instant. GeoNetworking now signals the upward packet so the [geographic delivery test](../../tests/misc/sumo/SumoItsG5.test) can distinguish network-layer suppression from a later application discard.
+- **MAPEM.** ETSI TS 103 301 V2.3.1 §§6.2 and 6.4.1 require fragmentation for oversized messages. INET rejects them. The [size test](../../tests/protocol/itsg5/MapemDissemination.test) records this limitation using a 1,393-byte accepted encoding and a 1,397-byte rejected encoding around the modeled 1,394-byte budget. It does not exercise exactly 1,394 or 1,395 bytes. Fragmentation remains a separate implementation task.
+
+### What distinguishes the corrected cases
+
+The [overlapping-warning check](../../examples/automotive/connected/check.py) adds a control with a separate 800 ms deadline per reaction. Warnings arrive near 810 and 1,210 ms. Cancellation at about 1,310 ms should leave the second reaction active until about 2,010 ms. Removing the other reaction would end braking around 1,610 ms with exactly the same count sequence. Substituting that earlier deadline failed the new check.
+
+The [FlexRay restart](../../tests/protocol/flexray/FlexRayTtdLifecycle.test) shifts both peers by 46.5 ms in a second run. Only a fresh schedule yields the expected cycle, payload and delivery window. Each run needs a distinct success marker. The [Profile 2 test](../../tests/protocol/wifi/itsg5/ItsG5Profile2Formats.test) changes only the second copy's sequence number and FCS. It requires the two deliveries to coincide with the first two MAC arrivals. The [SOME/IP case](../../tests/protocol/someip/discovery.md) measures round-trip time from request and response, separates offer expiry from rediscovery and identifies the sole timeout after restart.
+
+Other controls deliberately altered a LIN frame count, an RPC deadline, a UDS response byte, a MAPEM revision, a pedestrian link state and a junction vertex. Each failed at the intended observation. These were isolated test and input mutations. They do not measure the mutation score of the production code.
+
+### Standards evidence that remains limited
+
+| Claim | Why it remains open |
+| --- | --- |
+| FlexRay slot 11 | At 395 µs decode and slot end coincide. Protocol Specification 3.0.1 §6.3.4.2.1 and Figure 6-18 leave this fixture dependent on event ordering. |
+| ISO-TP extended addressing | The indexed ISO 15765-2:2024 text does not expose §10.3.4. Bidirectional bytes alone cannot establish the normative mapping. |
+| GeoBroadcast distance b | ETSI TS 103 836-4-1 V2.2.1 Table 36 conflicts with the two distinct dimensions in Tables 14 and 38. The test retains both dimensions. |
+| Profile 2 ACK duration | IEEE 802.11-2024 §31.2.1 refers to §9.2.5.7, whose exclusions point back to §9.2.5.6. Retain the observed 2 µs as model behavior pending clarification. |
+
+The J1939 identifier and UDS service checks used indexed third-party reproductions of [SAE J1939-21, April 2001](https://d1.amobbs.com/bbs_upload782111/files_36/ourdev_616613HCTNAH.pdf#page=16) and [ISO 14229-1:2020, Tables 186–190](https://nfpa.isopdf.click/iso/ISO%2014229-1-2020%20PDF.pdf#page=167). The ISO-TP checks used an [indexed reproduction of ISO 15765-2:2024](https://standards.isodoc.my/iso/ISO%2015765-2-2024%20PDF.pdf#page=35). These sources were not authenticated publisher copies. The single-hour SPATEM boundary and the conflicting DCC-MCO field offset remain model choices. No live Vanetza peer was available.
+
+## Earlier scope
+
+The black-box review of `b95bba7d469708dfd4cdeb7254d711f891fab8b8` examined 208 files. The correction pass covered 203 checks with a demonstrated gap and six unresolved claims. Those rounds were limited to executable tests, fixtures, test helpers and explanations. The third round also covered the implementation findings listed above.
 
 ## Second review at `002cf1b9d9`
 

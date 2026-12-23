@@ -17,3 +17,9 @@ The extension studies use script times tied to observed cycle starts, slot assem
 For a 200000-microtick cycle and rate correction limit 121, twice their sum gives 400242 microticks. The [long-listen fixtures](../../../../../tests/protocol/flexray/ttd-startup.md) use this value for the listen timeout. The accelerated 4000-tick fixtures retain their value for regression testing only.
 
 [Passive recovery](../../../../../tests/protocol/flexray/normal-passive-recovery.md) uses a threshold of two to separate retained credit from a reset. After an excessive odd-cycle offset, a single fresh pair leaves the controller passive. The next pair permits recovery. The [dynamic cutoff case](../../../../../tests/protocol/flexray/FlexRayDynamicCutoff.test) records the model's decision at equality. The simultaneous-event priority remains unresolved in the reviewed PS10 3.0.1 Figures 3-21 and 5-22.
+
+## Identifying synchronization samples
+
+The [active-star cluster](../../../../../tests/protocol/flexray/FlexRayActiveStarCluster.test) checks the frame ID, cycle and channel reported with each `syncMeasured` value. Two samples from A cannot substitute for one each from A and B. The [correction result test](../../../../../tests/protocol/flexray/FlexRayNormalCorrectionResult.test) uses the lower limit of 15 microticks from Protocol Specification 3.0.1 Table B-32. A 16-microtick deviation exceeds that bound. The clipped term shifts the cycle boundary by 15 × 25 ns = 375 ns.
+
+One question remains about the local frame ID in a passive odd cycle. Figures 8-13 and 8-14 and footnote 114 distinguish the active sender's implicit local entry from received entries. The model retains the even cycle's local ID and suppresses a matching received sample even when it excludes the local contribution. Normal configurations reject duplicate key-slot owners. A fault that creates such a frame needs a separate experiment before this can be classified as a reachable discrepancy.
