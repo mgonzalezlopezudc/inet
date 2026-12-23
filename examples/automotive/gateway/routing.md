@@ -79,6 +79,12 @@ sequenceDiagram
 arrival order. All four payloads have identical data bytes. Frame 4 waits
 3 ms for frame 2 and then needs 3 ms of service.
 
+The checker repeats the three queue scenarios with a counter in the first
+byte of each payload. The Ethernet monitor must see serials 0, 1 and 3 in
+that order, or only 0 during the outage. The repeat uses average CAN bit
+stuffing to hold serialization time constant. Exact stuffing can change
+arrival order relative to service completion when the data bytes change.
+
 An input outage drops new arrivals from `outageStart` inclusive to
 `outageEnd` exclusive. Work admitted earlier still completes. A node stop
 or crash cancels service and clears the queue. If an upstream ECU also models

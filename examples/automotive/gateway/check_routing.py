@@ -14,11 +14,15 @@ HOST = "AutomotiveGateway.gateway.host"
 SINK = "AutomotiveGateway.receiver.sink"
 
 
-def run(config, folder, debug, override=None, error=None):
+def run(config, folder, debug, override=None, error=None, *, identify=False):
     command = ["inet"] + (["--debug"] if debug else [])
     command += ["-u", "Cmdenv", "-f", "routing.ini", "-c", config, "-r", "0",
                 f"--result-dir={folder}", "--cmdenv-interactive=false", "--cmdenv-express-mode=false",
                 "--cmdenv-event-banners=false", "--**.cmdenv-log-level=info"]
+    if identify:
+        # Keep CAN serialization time constant while payload bytes identify each queue entry.
+        command += ['--*.source.app[0].payloadPattern="counter"', '--*.source.can[0].phy.stuffingMode="average"',
+                    "--*.receiver.sink.expectedByte=-1"]
     if override is not None:
         command.append("--*.gateway.host." + override)
     result = subprocess.run(command, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -30,8 +34,8 @@ def run(config, folder, debug, override=None, error=None):
     return result.stdout
 
 
-def check(config, folder, debug, counts, residence_ms, ethernet, cycle_us=None):
-    log = run(config, folder, debug)
+def check(config, folder, debug, counts, residence_ms, ethernet, cycle_us=None, *, identify=False):
+    log = run(config, folder, debug, identify=identify)
     scalars = {}
     for line in (folder / f"{config}-#0.sca").read_text().splitlines():
         if line.startswith("scalar "):
@@ -70,8 +74,9 @@ def check(config, folder, debug, counts, residence_ms, ethernet, cycle_us=None):
             assert states[-1][1] == 1 and all(state != 1 for _, state in states[:-1]), (config, node, states)
             print(f"{config} {node} reached NORMAL_ACTIVE at {states[-1][0] * 1000:.6f} ms")
 
-    received = re.findall(r"Ethernet monitor time=\S+ serial=\d+ payload=([0-9a-f]+)", log)
-    assert received == ethernet, (config, received, ethernet)
+    received = re.findall(r"Ethernet monitor time=\S+ serial=(\d+) payload=([0-9a-f]+)", log)
+    expected = [(str(int(payload[:2], 16)), payload) for payload in ethernet]
+    assert received == expected, (config, received, expected)
     if config == "Routes":
         paths = re.findall(r"Gateway event=forward time=\S+ canId=(\d+) .*? slot=(\d+) channels=(\S+) ethernet=(\d)", log)
         expected = [("257", "0", "-", "1"), ("256", "3", "A", "0")] * 2
@@ -93,9 +98,13 @@ def main():
                 check(config, folder, args.debug, (10, 0, 0, 0), [0] * 10, ["aa" * 8] * 10, cycle_us)
             return
         check("Routes", folder, args.debug, (4, 2, 0, 0), [0] * 4, ["0001020304050607", "0102030405060708"])
-        check("GatewayQueue", folder, args.debug, (3, 0, 1, 0), [3, 5, 6], ["aa" * 8] * 3)
-        check("GatewayQueueOutage", folder, args.debug, (1, 0, 0, 3), [3], ["aa" * 8])
-        check("GatewayChannelB", folder, args.debug, (3, 0, 1, 0), [3, 5, 6], ["aa" * 8] * 3)
+        # The third arrival finds both places occupied. The fourth follows the first departure.
+        admitted = [bytes(range(i, i + 8)).hex() for i in (0, 1, 3)]
+        for identify in (False, True):
+            payloads = admitted if identify else ["aa" * 8] * 3
+            check("GatewayQueue", folder, args.debug, (3, 0, 1, 0), [3, 5, 6], payloads, identify=identify)
+            check("GatewayQueueOutage", folder, args.debug, (1, 0, 0, 3), [3], payloads[:1], identify=identify)
+            check("GatewayChannelB", folder, args.debug, (3, 0, 1, 0), [3, 5, 6], payloads, identify=identify)
         invalid = {
             "<route canId='2048' slot='3'/>": "outside [0, 2047]",
             "<route canId='256' slot='3'/><route canId='0x100' ethernet='true'/>": "Duplicate gateway route",
