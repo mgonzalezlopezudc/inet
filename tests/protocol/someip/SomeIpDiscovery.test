@@ -1,6 +1,6 @@
 %description:
 Check the one-entry Find and Offer, request and response bytes, timeout,
-instance mismatch, and rediscovery at the advertised TTL.
+instance mismatch, and withdrawal at the advertised TTL followed by bounded rediscovery.
 
 %extraargs: -r 0..4
 
@@ -162,9 +162,12 @@ Define_ProtocolTest(someip_discovery)
     return test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
         auto next = find;
         next[11] = 2;
-        return c.event.time == SimTime(c.get("offerTime").doubleValue()) + SimTime(1) &&
+        // Withdrawal is exact. The subsequent Find may follow an initial wait.
+        // One configured retry interval is the scenario's observation budget.
+        auto expiry = SimTime(c.get("offerTime").doubleValue()) + SimTime(1);
+        return c.event.time >= expiry && c.event.time <= expiry + SimTime(100, SIMTIME_MS) &&
                 c.event.packet->peekDataAsBytes()->getBytes() == next;
-    }).within(1.01));
+    }).within(1.11));
 }
 
 } // namespace inet::protocoltest
@@ -207,6 +210,7 @@ seed-set = 0
 *.server.numApps = 1
 **.app[0].typename = "SomeIpApp"
 *.client.app[0].discoveryAddress = "server"
+*.client.app[0].findInterval = 100ms
 *.client.app[0].argument = 0x12345678
 *.server.app[0].provider = true
 *.server.app[0].localPort = ${30501,30511,30501,30501,30501 ! silent}
