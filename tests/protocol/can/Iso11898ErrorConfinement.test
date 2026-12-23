@@ -28,6 +28,9 @@ Define_ProtocolTestProgram()
     static simtime_t tec127Time = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_error_confinement")
+        // Count all events too. A sequence filter can hide a trailing change.
+        .meanwhile(exactlyTimes(17, on("ecuA.can[0].mac").signal("canTecChanged").within(0.05)))
+        .meanwhile(exactlyTimes(17, on("ecuB.can[0].mac").signal("canRecChanged").within(0.05)))
         .meanwhile(exactlyTimes(17, on("ecuA.can[0].mac").signal("canTecChanged")
             .filterEvent([](const MatchContext& c) {
                 long expected = tecSequence < 16 ? (tecSequence + 1) * 8 : 127;

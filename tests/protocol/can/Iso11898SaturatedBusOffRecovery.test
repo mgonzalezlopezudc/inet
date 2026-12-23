@@ -40,11 +40,25 @@ Define_ProtocolTestProgram()
     static bool busOff = false;
     static bool invalidTec = false;
     static long lastTec = 0;
+    static simtime_t tecReset = -1;
+    static simtime_t recReset = -1;
     static simtime_t lastTecTime = SIMTIME_ZERO;
     return ProtocolTest("iso11898_saturated_bus_off_recovery")
+        .meanwhile(exactlyTimes(33, on("ecuA.can[0].mac").signal("canTecChanged").within(0.05)))
+        .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canRecChanged")
+            .filterEvent([](const MatchContext& c) {
+                if (c.event.value != 0)
+                    return false;
+                recReset = c.event.time;
+                return true;
+            }).within(0.05)))
         .meanwhile(exactlyTimes(32, on("ecuA.can[0].mac").signal("canTecChanged")
             .filterEvent([](const MatchContext& c) {
-                if (lastTec == 256) return false; // recovery resets TEC later
+                if (lastTec == 256) {
+                    if (c.event.value == 0)
+                        tecReset = c.event.time;
+                    return false;
+                }
                 invalidTec = invalidTec || c.event.value != lastTec + 8;
                 if (invalidTec) return false;
                 lastTec = c.event.value;
@@ -77,7 +91,7 @@ Define_ProtocolTestProgram()
                       if (c.event.value != CAN_ERROR_ACTIVE)
                           return false;
                       busOff = false;
-                      return observedRecessive >= 128;
+                      return tecReset == c.event.time && recReset == c.event.time && observedRecessive >= 128;
                   })
                   .describe("ecuA recovers after at least 128 modeled recessive sequences")
                   .within(0.03));

@@ -25,18 +25,22 @@ class CanResXlFaultBus : public CanBus
     bool isReceiverReintegrating(int receiver) const { return isIntegratingPort(receiver + 1); }
 
   private:
-    bool corrupted = false;
+    int attempts = 0;
 
   protected:
     void handleMessage(cMessage *message) override
     {
         auto *signal = dynamic_cast<CanSignal *>(message);
-        if (signal && signal->getSignalType() == CAN_SIG_ARB_BID && !corrupted) {
+        if (signal && signal->getSignalType() == CAN_SIG_ARB_BID) {
             CAN_CHECK(signal->getFrameFormat() == CAN_XL && signal->getCanId() == 0x555);
             constexpr size_t resXlIndex = 16; // SOF and 15 arbitration bits, with no dynamic stuffing
             CAN_CHECK(signal->getWireBits(resXlIndex) == 0);
-            signal->setWireBits(resXlIndex, 1);
-            corrupted = true;
+            if (++attempts == 1)
+                signal->setWireBits(resXlIndex, 1);
+            else {
+                CAN_CHECK(attempts == 2);
+                emit(registerSignal("cleanRetry"), 1L);
+            }
         }
         CanBus::handleMessage(message);
     }
@@ -81,11 +85,13 @@ Define_ProtocolTestProgram()
                  .describe("the silent receiver enters re-integration before the ACK slot"))
         .once(txErrorAt("silent.sender.can[0].mac", SimTime(1059400, SIMTIME_NS))
                   .describe("silent receiver withholds ACK without aborting at resXL").within(0.002))
+        .once(on("silent.bus").signal("cleanRetry").within(0.001))
         .once(reception("silent.receiver[0].can[0].mac")
                   .describe("receiver accepts the retry after re-integration").within(0.001))
         .unordered({
             txErrorAt("formError.sender.can[0].mac", SimTime(3034, SIMTIME_US)).within(0.003),
             rxErrorAt("formError.receiver[0].can[0].mac", SimTime(3034, SIMTIME_US)).within(0.003)})
+        .once(on("formError.bus").signal("cleanRetry").within(0.001))
         .once(reception("formError.receiver[0].can[0].mac").within(0.001))
         .unordered({
             txErrorAt("mixed.sender.can[0].mac", SimTime(5034, SIMTIME_US)).within(0.003),
@@ -98,6 +104,7 @@ Define_ProtocolTestProgram()
                      CAN_CHECK(!faultBus->isReceiverReintegrating(1));
                  })
                  .describe("only the exception-enabled receiver enters re-integration"))
+        .once(on("mixed.bus").signal("cleanRetry").within(0.001))
         .unordered({
             reception("mixed.receiver[0].can[0].mac").within(0.001),
             reception("mixed.receiver[1].can[0].mac").within(0.001)});
