@@ -379,6 +379,7 @@ void GeoNetworking::deliver(Packet *packet, const GeoNetworkingCommonHeader& com
     packet->removeTagIfPresent<DispatchProtocolReq>();
     EV_DETAIL << "Delivered " << (area ? "GeoBroadcast" : "SHB") << " treeId=" << packet->getTreeId()
               << " source=" << source.address << " to upper layer\n";
+    emit(packetSentToUpperSignal, packet);
     send(packet, "upperLayerOut");
 }
 

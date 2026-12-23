@@ -63,6 +63,8 @@ class EmergencyRepetition(unittest.TestCase):
         accepted = re.findall(r"rear\.denm\|Accepted DENM treeId=(\d+) action=10/0 referenceTime=(\d+)", log)
         ignored = re.findall(r"rear\.denm\|Ignoring DENM treeId=(\d+) action=10/0 referenceTime=(\d+)", log)
         self.assertEqual(len(submitted), 3)
+        self.assertEqual(len({reference for _, reference in submitted}), 1)
+        self.assertEqual(len({tree for tree, _ in submitted}), 3)
         self.assertEqual(accepted, submitted[:1])
         self.assertEqual(ignored, submitted[1:])
         self.assertEqual(log.count("|BrakeCommand "), 1)

@@ -23,6 +23,7 @@ def measure(config, output, backend):
         "inet", "--debug", "-u", "Cmdenv", "-c", config, "-r", "0",
         "--cmdenv-express-mode=false", "--cmdenv-event-banners=false",
         "--cmdenv-log-prefix=%t|%M|", "--**.cam.cmdenv-log-level=info",
+        "--*.ramp.cam.camPositionSampled.result-recording-modes=vector",
         "--*.ramp.cam.camGenerated.result-recording-modes=count,vector(packetBytes)",
         f'--*.sumoManager.backend="{backend}"', f"--result-dir={output}",
         f"--output-scalar-file={name}.sca", f"--output-vector-file={name}.vec",
@@ -88,6 +89,7 @@ def check_wrap(result):
     # The only peer is the ramp vehicle. In free space each CAM reaches
     # the mainline before the next generation check (100 ms later).
     generated = [t for t, _ in result["ramp", "camGenerated"]]
+    samples = dict(result["ramp", "camPositionSampled"])
     sent = result["ramp", "GeneratedCamField"]
     received_fields = result["main", "ReceivedCamField"]
     by_tree = {tree: (time, station, mark) for time, tree, station, mark in sent}
@@ -107,7 +109,8 @@ def check_wrap(result):
         sent_time, sent_station, sent_mark = by_tree[tree]
         require(isclose(sent_time, generated[index], abs_tol=1e-12, rel_tol=0) and sent_station == station,
                 "CAM field does not match the generation event")
-        require(mark == sent_mark == (64000 + generation_ms) % 65536,
+        require(samples.get(sent_time) == 64000 + generation_ms, "Missing or incorrect CAM position timestamp")
+        require(mark == sent_mark == samples[sent_time] % 65536,
                 f"Incorrect transmitted or decoded CAM generationDeltaTime at {received} s")
         marks.append(mark)
     require(any(a > b for a, b in zip(marks, marks[1:])), "CAM timestamp wrap not exercised")

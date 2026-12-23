@@ -23,6 +23,7 @@ class Packet;
 class INET_API CamService : public SimpleModule, public cListener, public BtpSocket::ICallback
 {
   protected:
+    static const simsignal_t camPositionSampledSignal; ///< TimestampIts in milliseconds at each generation check.
     static const simsignal_t camGeneratedSignal;   ///< Emitted when a CAM packet is generated and submitted to BTP.
     static const simsignal_t camTransmittedSignal; ///< Emitted when a generated CAM actually begins PHY transmission.
     static const simsignal_t camReceivedSignal;    ///< Emitted when a valid CAM packet is received and decoded.

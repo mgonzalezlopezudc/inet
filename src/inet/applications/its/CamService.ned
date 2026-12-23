@@ -37,9 +37,11 @@ simple CamService extends SimpleModule
         double roadsideInterval @unit(s) = default(500ms); // Fixed CAM transmission interval in RSU mode (must be >= `500ms`).
         @class(CamService);
         @display("i=block/app");
+        @signal[camPositionSampled](type=long); // TimestampIts in milliseconds from the position provider, before triggering a CAM.
         @signal[camGenerated](type=inet::Packet); // Emitted when a CAM is generated and submitted to BTP.
         @signal[camTransmitted](type=inet::Packet); // Emitted when a generated CAM begins PHY transmission on the radio.
         @signal[camReceived](type=inet::Packet); // Emitted when a valid incoming CAM is decoded from BTP-B.
+        @statistic[camPositionSampled](record=vector?); // Position timestamps at generation checks, in milliseconds.
         @statistic[camGenerated](record=count); // Total number of CAMs generated and submitted.
         @statistic[camTransmitted](record=count); // Total number of generated CAMs whose PHY transmission started.
         @statistic[camReceived](record=count); // Total number of valid CAMs received from peer stations.

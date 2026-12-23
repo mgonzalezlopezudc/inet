@@ -20,6 +20,7 @@ namespace inet {
 
 Define_Module(CamService);
 
+const simsignal_t CamService::camPositionSampledSignal = registerSignal("camPositionSampled");
 const simsignal_t CamService::camGeneratedSignal = registerSignal("camGenerated");
 const simsignal_t CamService::camTransmittedSignal = registerSignal("camTransmitted");
 const simsignal_t CamService::camReceivedSignal = registerSignal("camReceived");
@@ -104,6 +105,7 @@ void CamService::handleMessage(cMessage *message)
 void CamService::checkGeneration()
 {
     const auto sample = position->sample();
+    emit(camPositionSampledSignal, static_cast<intval_t>(sample.timestamp));
     if (roadsideUnit) {
         generate(sample);
         scheduleAfter(generationInterval, checkTimer);
