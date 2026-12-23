@@ -26,7 +26,8 @@ class EquipmentSession : public SumoSession {
     std::string getTrafficLightState(const std::string&) override { throw cRuntimeError("Unexpected signal query"); }
     void setSpeed(const std::string&, std::optional<double>) override { throw cRuntimeError("Unexpected speed request"); }
     std::string getVehicleTypeId(const std::string& id) override {
-        ASSERT(++queries[id] == 1);
+        int count = ++queries[id];
+        ASSERT(count == 1);
         return id == "bus" ? "busType" : "carType";
     }
     SumoObservation advance(bool lanes) override {
@@ -94,6 +95,9 @@ class EquipmentProbe : public cSimpleModule {
                 ASSERT(getSimulation()->getModule(hostId) == nullptr);
             ASSERT(hosts.size() == expected.size());
             ASSERT(manager->queries.size() == (par("typed").boolValue() ? ids.size() : 0));
+            if (par("typed").boolValue())
+                for (const auto& id : ids)
+                    ASSERT(manager->queries.count(id) == 1 && manager->queries.at(id) == 1);
             EV << "SUMO vehicle equipment checks passed" << endl;
         }
         delete message;

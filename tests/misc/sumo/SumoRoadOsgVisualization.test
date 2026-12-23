@@ -52,6 +52,7 @@ class RoadProbe : public cSimpleModule
                 auto center = road->getBound().center();
                 ASSERT(home.center.x == center.x() && home.center.y == center.y());
             }
+            bool foundStraight = false, foundConcave = false;
             float previousBias = 1;
             for (unsigned int i = 0; i < 3; ++i) {
                 auto surface = check_and_cast<osg::Geode *>(road->getChild(i));
@@ -66,17 +67,20 @@ class RoadProbe : public cSimpleModule
                     for (const auto& vertex : *vertices)
                         ASSERT(std::isfinite(vertex.x()) && std::isfinite(vertex.y()) && vertex.z() == 0);
                     if (drawable->getName() == "straight") {
+                        foundStraight = true;
                         auto bound = drawable->getBoundingBox();
                         ASSERT(bound.xMin() == -9 && bound.xMax() == -3);
                         ASSERT(std::abs(bound.yMin() + 1.8) < 1e-5 && std::abs(bound.yMax() - 1.8) < 1e-5);
                     }
                     else if (drawable->getName() == "concave") {
+                        foundConcave = true;
                         osg::TriangleFunctor<JunctionArea> triangles;
                         drawable->accept(triangles);
                         ASSERT(std::abs(triangles.area - 5) < 1e-6);
                     }
                 }
             }
+            ASSERT(foundStraight && foundConcave);
         }
         else
             ASSERT(!root);

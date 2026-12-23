@@ -8,7 +8,7 @@ that reopening starts fresh traffic. [SumoEmbeddedSession.test](SumoEmbeddedSess
 
 | When | What the test checks |
 | --- | --- |
-| Before opening embedded SUMO, after advancing, and after closing | There is no child process. The test queries the operating system with `waitpid` and expects `ECHILD`. |
+| Before opening embedded SUMO, immediately after opening and advancing, and after closing | There is no child process. The test queries the operating system with `waitpid` and expects `ECHILD`. |
 | While embedded SUMO is open | Opening TraCI fails with the single-session diagnostic. |
 | After the first sample in each embedded run | Setting `lead`'s route to the nonexistent edge `missing` produces an error naming the edge. |
 | After embedded SUMO closes | TraCI opens successfully. While TraCI is open, opening embedded SUMO fails with the same diagnostic. |

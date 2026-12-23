@@ -17,7 +17,7 @@ sequenceDiagram
     Note over V: Expire the observation 300 ms after publication
 ```
 
-`SumoItsG5Intersection.test` checks both vehicles over a full program period and compares the received phase and bound with the actual light state at publication. A second run delays the map, delivers a mismatched revision, then supplies a matching map. An older SPATEM before the original expiry leaves the deadline intact. A fresh message restores the observation. The parent provides the facilities services and native timing separately. This fixture verifies their composition in the unsigned, direct broadcast scenario.
+`SumoItsG5Intersection.test` checks both vehicles over a full program period and compares the received phase and bound with the actual light state at publication. A second run delays the map, delivers a mismatched revision, then supplies a matching map. The publisher sends an older SPATEM before the original expiry; the observed state must be valid after the matching map, must never report the older publication time, and must expire at the original deadline. This establishes the observed outcome but does not independently prove receipt of the older message. A fresh message restores the observation. The parent provides the facilities services and native timing separately. This fixture verifies their composition in the unsigned, direct broadcast scenario.
 
 A third run gives the green phase 3,700 s. The fixture compares the reported phase with the committed SUMO state while checking that the receiver reports no finite timing bound for the switch beyond the wire horizon. The prior implementation reported a switch one hour early.
 
@@ -31,7 +31,7 @@ expiry of 600 ms even though the advertised red bound extends to 10 s.
 The [paired comparison](check-intersections.py) follows both cars through
 arrival. It also checks a two-junction corridor with an ambulance and two
 crossing vehicles. Both signals have to reach main-road green early while
-preserving all twenty 100 ms yellow samples. An unmatched station ID must
+preserving twenty consecutive 100 ms yellow samples immediately before green. An unmatched station ID must
 leave the trip results identical to fixed-time operation. The
 [showcase](../../../showcases/wireless/itsg5/sumo/README.md#speed-advice)
 describes the controls and reproduction command.

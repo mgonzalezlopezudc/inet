@@ -81,7 +81,9 @@ class ObservationProbe : public SumoScenarioManager, public cListener
         ASSERT(snapshot.vehicles.at("car").position.x == publications);
         ASSERT(snapshot.trafficLights.at("crossing") == (publications == 1 ? "r" : "G"));
         const auto& observation = snapshot.pedestrians;
-        if (isPedestrianObservationEnabled()) {
+        const bool enabled = par("observePedestrians").boolValue();
+        ASSERT(isPedestrianObservationEnabled() == enabled);
+        if (enabled) {
             ASSERT(reads == publications && observation.samples.size() == 1);
             ASSERT(observation.samples.at("walking").position == Coord(10, 20, 0));
             ASSERT(observation.samples.at("walking").edgeId == ":walkingArea");

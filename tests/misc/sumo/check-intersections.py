@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+from decimal import Decimal
 from pathlib import Path
 import re
 import subprocess
@@ -83,10 +84,22 @@ def check_priority(config, records):
     if config == "CorridorPriority":
         require(changes == [["first", "1"], ["second", "1"]], f"Wrong priority commands {changes}")
         for light in ("first", "second"):
-            states = [r[2] for r in records if r[:2] == ["signal", light]]
+            samples = []
+            step = None
+            for record in records:
+                if record[0] == "step":
+                    step = Decimal(record[1])
+                elif record[:2] == ["signal", light]:
+                    require(step is not None, f"{light} signal precedes its step")
+                    samples.append((step, record[2]))
+            states = [state for _, state in samples]
             first_yellow = states.index("yr")
             first_green = states.index("rG")
-            require(first_green < 100 and states[first_yellow:first_green] == ["yr"] * 20,
+            yellow = samples[first_yellow:first_green]
+            require(samples[first_green][0] < Decimal(10) and len(yellow) == 20 and
+                    all(state == "yr" and time == yellow[0][0] + Decimal(i) / 10
+                        for i, (time, state) in enumerate(yellow)) and
+                    samples[first_green][0] == yellow[0][0] + Decimal(2),
                     f"{light} has no early main-road green with a full 2 s clearance")
     else:
         require(not changes, f"Unexpected changes in {config}")

@@ -27,6 +27,8 @@ class IntersectionProbe : public cSimpleModule, public cListener
         int unknownBeforeMap = 0;
         bool expired = false;
         bool recovered = false;
+        bool validBeforeExpiry = false;
+        bool adviceOutstanding = false;
         int advice = 0;
         int withdrawn = 0;
         bool releasedOnExpiry = false;
@@ -87,7 +89,8 @@ class IntersectionProbe : public cSimpleModule, public cListener
             map.geometryRevision = step == 1 ? 8 : 9;
             map.lanes = {{1, true, {{-560, 0}, {-3440, 0}}, {{3, 2}}},
                 {2, true, {{0, 560}, {0, 3440}}, {{3, 1}}}, {3, false, {{560, 0}, {3440, 0}}, {}}};
-            ASSERT(check_and_cast<MapemService *>(rsu->getSubmodule("mapem"))->publish(map));
+            bool published = check_and_cast<MapemService *>(rsu->getSubmodule("mapem"))->publish(map);
+            ASSERT(published);
         }
         else {
             its::Spatem state;
@@ -98,7 +101,8 @@ class IntersectionProbe : public cSimpleModule, public cListener
                 {2, its::MovementPhase::ProtectedMovementAllowed, std::nullopt}};
             if (speedAdvice)
                 state.movements[0].minEndTime = state.getEndTimeMark(utcOrigin + 10000);
-            ASSERT(check_and_cast<SpatemService *>(rsu->getSubmodule("spatem"))->publish(state));
+            bool published = check_and_cast<SpatemService *>(rsu->getSubmodule("spatem"))->publish(state);
+            ASSERT(published);
         }
         const simtime_t times[] = {SimTime(0.36), SimTime(0.42), SimTime(0.53), SimTime(0.72)};
         if (step < 4)
@@ -156,6 +160,9 @@ class IntersectionProbe : public cSimpleModule, public cListener
             ASSERT(observation.phase == (id == "west" ? 6 : 3));
             ASSERT(observation.bound == SimTime(speedAdvice && id == "south" ? 10 : -1));
             ASSERT(simTime() >= SimTime(0.42));
+            ASSERT(simTime() - value != SimTime(0.25));
+            if (simTime() < SimTime(0.6))
+                observation.validBeforeExpiry = true;
             if (simTime() >= SimTime(0.72))
                 observation.recovered = true;
         }
@@ -167,11 +174,13 @@ class IntersectionProbe : public cSimpleModule, public cListener
         if (value >= 0) {
             ASSERT(observation.phase == 3);
             ++observation.advice;
+            observation.adviceOutstanding = true;
         }
         else {
             ++observation.withdrawn;
-            if (simTime() == SimTime(0.6))
+            if (simTime() == SimTime(0.6) && observation.adviceOutstanding)
                 observation.releasedOnExpiry = true;
+            observation.adviceOutstanding = false;
         }
     }
 
@@ -180,7 +189,7 @@ class IntersectionProbe : public cSimpleModule, public cListener
             const auto& observation = vehicles.at(id);
             if (speedAdvice && live) {
                 if (!strcmp(id, "west"))
-                    ASSERT(slowed && observation.advice > 0 && observation.withdrawn > 0);
+                    ASSERT(slowed && observation.advice > 0 && observation.withdrawn > 0 && !observation.adviceOutstanding);
                 else
                     ASSERT(observation.advice == 0);
             }
@@ -189,9 +198,9 @@ class IntersectionProbe : public cSimpleModule, public cListener
             else if (live)
                 ASSERT(observation.updates >= 12 && observation.phases.size() == 3);
             else {
-                ASSERT(observation.unknownBeforeMap == 2 && observation.expired && observation.recovered);
+                ASSERT(observation.unknownBeforeMap == 2 && observation.validBeforeExpiry && observation.expired && observation.recovered);
                 if (speedAdvice && !strcmp(id, "south"))
-                    ASSERT(observation.advice && observation.releasedOnExpiry);
+                    ASSERT(observation.advice && observation.releasedOnExpiry && !observation.adviceOutstanding);
             }
         }
         EV << "SUMO ITS-G5 intersection checks passed" << endl;

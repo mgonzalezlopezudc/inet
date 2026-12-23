@@ -397,7 +397,8 @@ def check_lights(run, root, output):
     require([record for record in traci if record[2] != "signal"] == without_signals,
             "Traffic-light collection or rendering changed vehicle motion")
     states = [(time, fields[2]) for time, kind, *fields in traci if kind == "traffic" and fields[:2] == ["signal", "crossing"]]
-    require(len(states) == 32, "Expected a controller state at every traffic tick")
+    require([time for time, _ in states] == [Decimal(i) / 10 for i in range(1, 33)],
+            "Expected exactly one controller state at each traffic tick from 0.1 to 3.2 s")
     for time, state in states:
         expected = "Gr" if time <= Decimal("1") else "yr" if time <= Decimal("1.5") else "rg"
         require(state == expected, f"Unexpected traffic-light state {state} at {time} s")

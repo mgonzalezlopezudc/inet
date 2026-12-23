@@ -25,7 +25,8 @@ auto expectBusy = [&](inet::SumoSession& other) {
     throw cRuntimeError("Expected the active SUMO session to exclude the other backend");
 };
 auto verifyNoChild = [] {
-    ASSERT(waitpid(-1, nullptr, WNOHANG) == -1 && errno == ECHILD);
+    auto result = waitpid(-1, nullptr, WNOHANG);
+    ASSERT(result == -1 && errno == ECHILD);
 };
 auto expectError = [](auto action, const char *diagnostic) {
     try {
@@ -42,7 +43,9 @@ for (int run = 0; run < 2; ++run) {
     auto clock = embedded.open(options);
     ASSERT(clock.time == 0 && clock.stepLength == 0.1);
     expectBusy(traci);
+    verifyNoChild();
     auto first = embedded.advance();
+    verifyNoChild();
     ASSERT(first.time == 0.1 && first.vehicles.size() == 2);
     ASSERT(first.vehicles.at("lead").position.distance(inet::Coord(20, 10, 0)) < 1e-6);
     ASSERT(first.vehicles.at("follow").speed == 2);

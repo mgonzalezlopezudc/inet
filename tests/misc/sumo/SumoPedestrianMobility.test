@@ -86,7 +86,7 @@ class PedestrianMobilityProbe : public cSimpleModule, public cListener
         vehicle = check_and_cast<SumoMobility *>(parent->getSubmodule("vehicle"));
         antenna = check_and_cast<IsotropicAntenna *>(parent->getSubmodule("antenna"));
         parent->subscribe(IMobility::mobilityStateChangedSignal, this);
-        for (int time : {0, 100, 200, 300})
+        for (int time : {0, 100, 150, 200, 300})
             scheduleAt(SimTime(time, SIMTIME_MS), new cMessage("probe"));
     }
     void checkPose(const Coord& position, const Coord& forward, const Coord& velocity) {
@@ -130,7 +130,7 @@ class PedestrianMobilityProbe : public cSimpleModule, public cListener
             requireRejected(check_and_cast<SumoScenarioManager *>(getParentModule()->getSubmodule("disabled")),
                 "shared", "requires observePedestrians");
         }
-        else if (par("testCase").stdstringValue() != "normal" || simTime() == 0.1) {
+        else if (par("testCase").stdstringValue() != "normal" || simTime() == 0.1 || simTime() == 0.15) {
             ASSERT(manager->getSnapshot().time == 0.1 && vehicle->getCurrentPosition().x == 1);
             checkPose(Coord(10, 20, 0), Coord::X_AXIS, Coord(2, 0, 0));
         }

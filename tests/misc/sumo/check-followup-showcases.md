@@ -119,7 +119,7 @@ trace must contain no detector records.
 ## Vehicle traffic lights
 
 TraCI and embedded SUMO must report identical traces, including one
-`crossing` controller state at every tick through 3.2 s. The state must be
+`crossing` controller state at each distinct 100 ms tick from 0.1 through 3.2 s. The state must be
 `Gr` through 1 s, `yr` from the next tick through 1.5 s, and `rg`
 thereafter. Turning off state collection and the signal overlay must leave
 the selected nonsignal records identical. A fake-GUI run with a movement's

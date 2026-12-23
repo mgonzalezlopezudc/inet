@@ -12,7 +12,7 @@ namespace SumoLaneAreaDetector {
 class LaneAreaProbe : public cSimpleModule, public cListener {
     using cListener::finish;
     SumoScenarioManager *manager = nullptr;
-    int observations = 0;
+    std::set<simtime_t> observations;
 
     void initialize() override {
         manager = check_and_cast<SumoScenarioManager *>(getParentModule()->getSubmodule("manager"));
@@ -32,11 +32,12 @@ class LaneAreaProbe : public cSimpleModule, public cListener {
         }
         else
             ASSERT(snapshot.laneAreaCounts.empty());
-        observations++;
+        bool firstObservation = observations.insert(time).second;
+        ASSERT(firstObservation);
     }
 
     void finish() override {
-        ASSERT(observations == 5);
+        ASSERT((observations == std::set<simtime_t>{SimTime(0.1), SimTime(0.5), SimTime(4.4), SimTime(13.1), SimTime(15.1)}));
         EV << "SUMO lane area detector checks passed" << endl;
     }
 };

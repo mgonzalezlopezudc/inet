@@ -32,7 +32,8 @@ auto verifyStep = [&] {
     ASSERT(first.vehicles.at("follow").speed == 2);
 };
 auto verifyReaped = [](pid_t child) {
-    ASSERT(waitpid(child, nullptr, WNOHANG) == -1 && errno == ECHILD);
+    auto result = waitpid(child, nullptr, WNOHANG);
+    ASSERT(result == -1 && errno == ECHILD);
 };
 auto expectError = [](auto action, const char *diagnostic) {
     try {
@@ -86,16 +87,21 @@ ASSERT(recv(accepted, &length, 1, MSG_DONTWAIT) < 0 && errno == EAGAIN);
 
 verifyStep();
 auto child = session.getChild();
-ASSERT(kill(child, SIGKILL) == 0);
+auto killResult = kill(child, SIGKILL);
+ASSERT(killResult == 0);
 siginfo_t childStatus{};
-ASSERT(waitid(P_PID, child, &childStatus, WEXITED | WNOWAIT) == 0);
+auto waitResult = waitid(P_PID, child, &childStatus, WEXITED | WNOWAIT);
+ASSERT(waitResult == 0);
+bool advanceFailed = false;
 try {
     session.advance();
-    throw cRuntimeError("Expected stepping after SUMO termination to fail");
 }
 catch (const std::exception&) {
-    ASSERT(session.getChild() == -1);
+    advanceFailed = true;
 }
+if (!advanceFailed)
+    throw cRuntimeError("Expected stepping after SUMO termination to fail");
+ASSERT(session.getChild() == -1);
 verifyReaped(child);
 verifyStep();
 child = session.getChild();

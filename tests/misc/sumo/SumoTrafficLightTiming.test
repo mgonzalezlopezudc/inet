@@ -13,7 +13,7 @@ namespace SumoTrafficLightTiming {
 class SignalTimingProbe : public cSimpleModule, public cListener {
     using cListener::finish;
     SumoScenarioManager *manager = nullptr;
-    int observations = 0;
+    std::set<simtime_t> observations;
 
     void initialize() override {
         manager = check_and_cast<SumoScenarioManager *>(getParentModule()->getSubmodule("manager"));
@@ -33,11 +33,12 @@ class SignalTimingProbe : public cSimpleModule, public cListener {
         }
         else
             ASSERT(snapshot.trafficLightTiming.empty());
-        observations++;
+        bool firstObservation = observations.insert(time).second;
+        ASSERT(firstObservation);
     }
 
     void finish() override {
-        ASSERT(observations == 3);
+        ASSERT((observations == std::set<simtime_t>{SimTime(4.9), SimTime(5.0), SimTime(5.1)}));
         EV << "SUMO traffic light timing checks passed" << endl;
     }
 };

@@ -65,12 +65,15 @@ class VolumeProbe : public cSimpleModule, public cListener
             parts[id + "-body"] = front + orientation.rotate(Coord(-2.25, 0, 0.45));
             parts[id + "-cabin"] = front + orientation.rotate(Coord(-2.65, 0, 1.21));
         }
+        std::set<std::string> seenParts;
         module->subscribe(ITracingObstacleLoss::obstaclePenetratedSignal, this);
         for (int i = 0; i < count; ++i) {
             auto object = environment->getObject(i);
             auto center = object->getPosition();
-            if (i >= fixed && parts.at(object->getName()).distance(center) > 1e-6)
-                throw cRuntimeError("Stale vehicle geometry for %s", object->getName());
+            if (i >= fixed) {
+                if (!seenParts.insert(object->getName()).second || parts.at(object->getName()).distance(center) > 1e-6)
+                    throw cRuntimeError("Duplicate or stale vehicle geometry for %s", object->getName());
+            }
             target = object;
             attenuated = false;
             Coord delta(object->getShape()->computeBoundingBoxSize().length() + 1, 0, 0);
