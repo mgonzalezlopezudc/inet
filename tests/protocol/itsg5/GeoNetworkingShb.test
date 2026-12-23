@@ -179,6 +179,8 @@ Define_ProtocolTest(geonetworking_shb)
     }
     else {
         test.act(submitAt(0.001, 1, 0, SimTime(50, SIMTIME_MS)))
+            .meanwhile(exactlyTimes(1, on("first.wlan.mac").signal("packetSentToLower").within(0.25)))
+            .meanwhile(exactlyTimes(1, EventPattern(delivered).within(0.25)))
             .meanwhile(never(EventPattern(delivered).within(0.128)))
             .once(on("first.wlan.mac.hcf").signal("packetDropped").assertEvent([](const MatchContext& c) {
                 return c.event.time == SimTime(51, SIMTIME_MS) &&
