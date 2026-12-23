@@ -35,6 +35,10 @@ sequenceDiagram
 
 Build with `make -j2 MODE=debug` and run `Iso15765SingleAndMultiFrame`, `Iso15765FlowControlAndTimers`, and `Iso15765CanFdAndAddressing`.
 
-## Coverage limits
+## What the tests distinguish
 
-Covers 1-to-1 physical addressing, CAN CC/FD SF/FF/CF/FC, BS/STmin/WAIT, and Extended Addressing; UDS (ISO 14229) application services are outside scope.
+The 112-byte Classical CAN transfer leaves 106 bytes after the First Frame. At seven bytes per Consecutive Frame, it takes 16 frames to deliver the remainder. The test checks sequence numbers 1 through 15 and then 0. The separate CAN FD transfer starts with `10 00 00 00 13 88` for 5000 bytes and uses 64-byte frames. Both runs compare the reassembled bytes at the transport and application boundaries.
+
+The 30-byte receiver first asks the sender to wait. It then permits two blocks of two frames. The test checks the order, number and contents of the flow control messages and the 5 ms minimum between submissions within each block. With 29 bytes of capacity the same request must produce one overflow response, an error at each endpoint and no further data or upper delivery through 490 ms.
+
+The extended-address case checks the serialized address, escape length and padding, plus the CAN FD format and bit rate switch at the MAC. These are packet observations. They cannot establish physical bit timing, separation across a renewed flow control grant, or timer expiry behavior.

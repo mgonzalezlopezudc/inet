@@ -5,12 +5,14 @@ Extended Addressing (N_TA = 0x55 in byte 0).
 
 %includes:
 #include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
 #include "inet/transportlayer/isotp/common/IsoTpHeader_m.h"
 #include "inet/transportlayer/contract/isotp/IsoTpTag_m.h"
 
 %global:
 
 using namespace inet;
+using namespace inet::can;
 using namespace inet::isotp;
 using namespace inet::protocoltest;
 
@@ -18,19 +20,28 @@ Define_ProtocolTestProgram()
 {
     return ProtocolTest("iso15765_canfd_and_addressing")
         .once(on("ecuA.isotp").signal("packetSentToLower")
-                  .filterEvent([](const MatchContext& c) {
+                  .assertEvent([](const MatchContext& c) {
                       auto h = c.event.packet->peekAtFront<IsoTpHeader>();
                       // 20 B SF over CAN FD with extended addressing (1 B N_TA + 2 B SF PCI + 20 B = 23 B -> padded to 24 B DLC)
-                      return h->getPciType() == ISOTP_SF && h->getExtendedAddressing()
+                      std::vector<uint8_t> expected = {0x55, 0, 20};
+                      expected.insert(expected.end(), 20, 0xaa);
+                      expected.push_back(0xcc);
+                      return c.event.packet->peekDataAsBytes()->getBytes() == expected && h->getPciType() == ISOTP_SF && h->getExtendedAddressing()
                              && h->getTargetAddress() == 0x55 && h->getDataLength() == 20
                              && c.event.packet->getByteLength() == 24;
                   })
                   .within(0.05))
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .assertEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      return h->getCanId() == 0x7e0 && h->getFrameFormat() == CAN_FBFF &&
+                             h->getBrs() && h->getDlc() == 12 && h->getPayloadLength() == 24;
+                  }).within(0.001))
         .once(on("ecuB.isotp").signal("packetSentToUpper")
-                  .filterEvent([](const MatchContext& c) {
+                  .assertEvent([](const MatchContext& c) {
                       auto ind = c.event.packet->findTag<IsoTpInd>();
                       return ind != nullptr && ind->getExtendedAddressing()
-                             && ind->getTargetAddress() == 0x55 && c.event.packet->getByteLength() == 20;
+                             && ind->getTargetAddress() == 0x55 && c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>(20, 0xaa);
                   })
                   .within(0.05));
 }

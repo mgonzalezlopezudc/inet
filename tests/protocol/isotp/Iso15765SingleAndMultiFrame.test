@@ -1,80 +1,73 @@
 %description:
 
-ISO 15765-2:2024 Single Frame (SF, 5 B), Classical CAN multi-frame (100 B, SN wrap
+ISO 15765-2:2024 Single Frame (SF, 5 B), Classical CAN multi-frame (112 B, SN wrap
 past 15), and CAN FD 32-bit escape First Frame (5000 B, FF_DL > 4095) segmentation
 and reassembly.
 
+%extraargs: -r 0..1
+
 %includes:
 #include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
 #include "inet/transportlayer/isotp/common/IsoTpHeader_m.h"
 #include "inet/transportlayer/contract/isotp/IsoTpTag_m.h"
 
 %global:
 
 using namespace inet;
+using namespace inet::can;
 using namespace inet::isotp;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
-    return ProtocolTest("iso15765_single_and_multi_frame")
-        // 1. Single Frame (5 B)
-        .once(on("ecuA.isotp").signal("packetSentToLower")
-                  .filterEvent([](const MatchContext& c) {
-                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
-                      return h->getPciType() == ISOTP_SF && h->getDataLength() == 5;
-                  })
-                  .within(0.05))
-        .once(on("ecuB.isotp").signal("packetSentToUpper")
-                  .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->getByteLength() == 5;
-                  })
-                  .within(0.05))
-        .once(on("ecuB.app[0]").signal("packetReceived")
-                  .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->getByteLength() == 5;
-                  })
-                  .within(0.05))
-        // 2. Multi-frame (100 B over Classical CAN 8 B: FF + FC + 14 CFs with SN wrap past 15)
-        .once(on("ecuA.isotp").signal("packetSentToLower")
-                  .filterEvent([](const MatchContext& c) {
-                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
-                      return h->getPciType() == ISOTP_FF && h->getDataLength() == 100;
-                  })
-                  .within(0.05))
-        .once(on("ecuB.isotp").signal("packetSentToLower")
-                  .filterEvent([](const MatchContext& c) {
-                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
-                      return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_CTS;
-                  })
-                  .within(0.05))
-        .once(on("ecuB.isotp").signal("packetSentToUpper")
-                  .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->getByteLength() == 100;
-                  })
-                  .within(0.1))
-        .once(on("ecuB.app[0]").signal("packetReceived")
-                  .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->getByteLength() == 100;
-                  })
-                  .within(0.1))
-        // 3. Large 5000 B (>4095 B 32-bit escape FF_DL) transfer
-        .once(on("ecuA.isotp").signal("packetSentToLower")
-                  .filterEvent([](const MatchContext& c) {
-                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
-                      return h->getPciType() == ISOTP_FF && h->getDataLength() == 5000;
-                  })
-                  .within(0.1))
-        .once(on("ecuB.isotp").signal("packetSentToUpper")
-                  .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->getByteLength() == 5000;
-                  })
-                  .within(0.5))
-        .once(on("ecuB.app[0]").signal("packetReceived")
-                  .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->getByteLength() == 5000;
-                  })
-                  .within(0.5));
+    const bool fd = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+    const auto sent = on("ecuA.isotp").signal("packetSentToLower");
+    const auto upper = on("ecuB.isotp").signal("packetSentToUpper");
+    const auto received = on("ecuB.app[0]").signal("packetReceived");
+    auto payload = [](size_t size) {
+        return [=](const MatchContext& c) {
+            return c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>(size, 0xaa);
+        };
+    };
+    ProtocolTest test("iso15765_single_and_multi_frame");
+    if (!fd) {
+        test.once(EventPattern(sent).assertEvent([](const MatchContext& c) {
+                auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                return h->getPciType() == ISOTP_SF && h->getDataLength() == 5;
+            }).within(0.005))
+            .once(EventPattern(upper).assertEvent(payload(5)).within(0.005))
+            .once(EventPattern(received).assertEvent(payload(5)).within(0.005));
+    }
+    const int size = fd ? 5000 : 112;
+    test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+            auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+            auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
+            const std::vector<uint8_t> prefix = fd ? std::vector<uint8_t>{0x10, 0, 0, 0, 0x13, 0x88} :
+                                                     std::vector<uint8_t>{0x10, 0x70};
+            return h->getPciType() == ISOTP_FF && h->getDataLength() == size &&
+                bytes.size() == (fd ? 64 : 8) && std::equal(prefix.begin(), prefix.end(), bytes.begin());
+        }).within(0.1))
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower").assertEvent([=](const MatchContext& c) {
+            auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+            return h->getCanId() == 0x7e0 && h->getFrameFormat() == (fd ? CAN_FBFF : CAN_CBFF) &&
+                h->getPayloadLength() == (fd ? 64 : 8);
+        }).within(0.001))
+        .once(on("ecuB.isotp").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
+            auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+            return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_CTS;
+        }).within(0.01));
+    // FF carries 6 or 58 bytes. Each subsequent frame has one PCI byte.
+    const int capacity = fd ? 63 : 7;
+    const int count = (size - (fd ? 58 : 6) + capacity - 1) / capacity;
+    for (int i = 1; i <= count; ++i)
+        test.once(EventPattern(sent).assertEvent([i](const MatchContext& c) {
+            auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+            return h->getPciType() == ISOTP_CF && h->getSequenceNumber() == (i % 16) &&
+                c.event.packet->peekDataAsBytes()->getBytes().at(0) == (0x20 | (i % 16));
+        }).within(0.01));
+    return test.once(EventPattern(upper).assertEvent(payload(size)).within(0.5))
+        .once(EventPattern(received).assertEvent(payload(size)).within(0.01));
 }
 
 %activity:
@@ -108,6 +101,8 @@ seed-set = 0
 *.ecu*.can[0].phy.fdDataBitrate = 2Mbps
 
 *.ecu*.isotp.typename = "IsoTp"
+*.ecu*.isotp.frameFormat = ${format="cbff","fbff"}
+*.ecu*.isotp.txDl = ${8B,64B ! format}
 *.ecuA.isotp.txCanId = 0x7E0
 *.ecuA.isotp.rxCanId = 0x7E8
 *.ecuB.isotp.txCanId = 0x7E8
@@ -120,13 +115,13 @@ seed-set = 0
 *.ecuA.app[*].receiveEnabled = false
 *.ecuA.app[0].payloadLength = 5B
 *.ecuA.app[0].startTime = 1ms
-*.ecuA.app[0].sendCount = 1
-*.ecuA.app[1].payloadLength = 100B
+*.ecuA.app[0].sendCount = ${1,0 ! format}
+*.ecuA.app[1].payloadLength = 112B
 *.ecuA.app[1].startTime = 10ms
-*.ecuA.app[1].sendCount = 1
+*.ecuA.app[1].sendCount = ${1,0 ! format}
 *.ecuA.app[2].payloadLength = 5000B
 *.ecuA.app[2].startTime = 50ms
-*.ecuA.app[2].sendCount = 1
+*.ecuA.app[2].sendCount = ${0,1 ! format}
 
 *.ecuB.numApps = 1
 *.ecuB.app[0].useIsoTp = true
@@ -135,3 +130,6 @@ seed-set = 0
 
 %contains: stdout
 PROTOCOLTEST iso15765_single_and_multi_frame: PASS
+
+%not-contains: stdout
+PROTOCOLTEST iso15765_single_and_multi_frame: FAIL
