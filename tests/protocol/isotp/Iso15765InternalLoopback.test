@@ -1,7 +1,7 @@
 %description:
 Exercise a segmented self-transfer through CAN internal loopback with nonzero
 STmin, both without a block limit and with a renewed grant after every CF.
-Internal loopback confirms each frame without a physical bus transmission.
+Observe immediate confirmation of each looped frame and silence at the CAN bus.
 
 %extraargs: -r 0..1
 
@@ -14,13 +14,47 @@ using namespace inet;
 using namespace inet::isotp;
 using namespace inet::protocoltest;
 
+class LoopbackConfirmationMonitor : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    long pendingTree = -1;
+    simtime_t submitted;
+    int confirmations = 0;
+
+    virtual void initialize() override {
+        auto mac = getModuleByPath("^.ecu.can[0].mac");
+        mac->subscribe("packetSentToLower", this);
+        mac->subscribe("canTransmissionConfirmed", this);
+    }
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *) override {
+        if (pendingTree != -1)
+            throw cRuntimeError("Loopback frame submitted without confirmation of previous frame");
+        pendingTree = check_and_cast<Packet *>(object)->getTreeId();
+        submitted = simTime();
+    }
+    virtual void receiveSignal(cComponent *, simsignal_t, long treeId, cObject *) override {
+        if (treeId != pendingTree || simTime() != submitted)
+            throw cRuntimeError("Loopback confirmation does not match immediate frame submission");
+        pendingTree = -1;
+        ++confirmations;
+    }
+    virtual void finish() override {
+        int expected = getEnvir()->getConfigEx()->getActiveRunNumber() == 1 ? 9 : 6;
+        if (pendingTree != -1 || confirmations != expected)
+            throw cRuntimeError("Missing loopback confirmations");
+    }
+};
+Define_Module(LoopbackConfirmationMonitor);
+
 Define_ProtocolTestProgram()
 {
     const bool singleFrameBlock = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
     auto sent = on("ecu.isotp").signal("packetSentToLower");
     auto delivered = on("ecu.isotp").signal("packetSentToUpper");
     ProtocolTest test("iso15765_internal_loopback");
-    test.meanwhile(exactlyTimes(singleFrameBlock ? 9 : 6, EventPattern(sent).within(0.1)))
+    test.meanwhile(never(on("bus").signal("packetReceived").within(0.1)))
+        .meanwhile(never(on("bus").signal("canBusArbitrationTime").within(0.1)))
+        .meanwhile(exactlyTimes(singleFrameBlock ? 9 : 6, EventPattern(sent).within(0.1)))
         .meanwhile(exactlyTimes(0, on("ecu.isotp").signal("isotpError").within(0.1)))
         .meanwhile(exactlyTimes(1, EventPattern(delivered).within(0.1)))
         .once(EventPattern(sent).assertEvent([](const MatchContext& c) {
@@ -52,10 +86,12 @@ EV << "iso15765_internal_loopback compiled\n";
 %file: test.ned
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+simple LoopbackConfirmationMonitor {}
 network IsoTpLoopbackNet
 {
     submodules:
         bus: CanBus;
+        monitor: LoopbackConfirmationMonitor;
         ecu: CanNode;
     connections:
         ecu.cang[0] <--> bus.port++;

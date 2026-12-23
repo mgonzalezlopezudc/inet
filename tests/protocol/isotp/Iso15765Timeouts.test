@@ -5,6 +5,8 @@ The first-frame timeout is measured from CAN completion; the receiver timer
 is measured from confirmed CTS or receipt of the preceding Consecutive Frame.
 Only run 1 accelerates N_Cr to 10 ms to force expiry between frames. This
 deliberate model stress case makes no claim about standard timeout values.
+Failures are observed through diagnostic signals; service failure primitives are
+not exercised. The final-EOF fault is configured but its bit position is not observed.
 
 %extraargs: -r 0..3
 
@@ -40,7 +42,8 @@ Define_ProtocolTestProgram()
     if (earlyFlowControl) {
         // The receiver accepts the FF before the sender detects a dominant final
         // EOF bit. Its CTS must not substitute for the sender's confirmation.
-        test.meanwhile(never(on("ecuA.can[0].mac").signal("canPayloadBytesSent").within(1.1)))
+        test.meanwhile(never(on("ecuA.can[0].mac").signal("canTransmissionConfirmed").within(1.1)))
+            .meanwhile(never(on("ecuA.can[0].mac").signal("canPayloadBytesSent").within(1.1)))
             .unordered({
                 on("ecuA.can[0].mac").signal("canFrameDropped").within(0.005),
                 on("ecuB.isotp").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
@@ -60,7 +63,8 @@ Define_ProtocolTestProgram()
             }).within(0.005));
     }
     else if (noConfirmation) {
-        test.meanwhile(never(on("ecuA.can[0].mac").signal("canPayloadBytesSent").within(1.23)))
+        test.meanwhile(never(on("ecuA.can[0].mac").signal("canTransmissionConfirmed").within(1.17)))
+            .meanwhile(never(on("ecuA.can[0].mac").signal("canPayloadBytesSent").within(1.23)))
             .once(on("ecuA.can[0].mac").signal("canFrameDropped").within(0.005))
             .once(EventPattern(errorA).assertValue(ISOTP_N_TIMEOUT_A).assertEvent([](const MatchContext& c) {
                 return c.event.time == SimTime(c.get("ffSubmit").doubleValue()) + SimTime(1, SIMTIME_S);

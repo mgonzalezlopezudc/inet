@@ -1,6 +1,7 @@
 %description:
 
 ISO 15765-2:2024 Flow Control (BS=2, STmin=5ms, FC(WAIT)) and buffer overflow (FC(OVFLW)).
+The overflow check observes diagnostic signals, not a service confirmation.
 
 %extraargs: -r 0..1
 
@@ -53,10 +54,14 @@ Define_ProtocolTestProgram()
     test.meanwhile(exactlyTimes(5, EventPattern(winner).within(0.48)))
         .meanwhile(exactlyTimes(5, EventPattern(finished).within(0.48)));
 
-    test.once(EventPattern(control).assertEvent([](const MatchContext& c) {
+    test.unordered({EventPattern(control).assertEvent([](const MatchContext& c) {
         auto h = c.event.packet->peekAtFront<IsoTpHeader>();
         return h->getPciType() == ISOTP_FC && c.event.packet->peekDataAsBytes()->getBytes().at(0) == 0x31 && h->getFlowStatus() == ISOTP_FS_WAIT;
-    }).within(0.005));
+    }).within(0.005), EventPattern(finished).capture("ffComplete", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.005)})
+        .once(on("ecuA.isotp").signal("packetReceivedFromLower").assertEvent([](const MatchContext& c) {
+            const auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
+            return !bytes.empty() && bytes[0] == 0x31;
+        }).capture("waitArrival", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.005));
     auto cts = EventPattern(control).assertEvent([](const MatchContext& c) {
         auto h = c.event.packet->peekAtFront<IsoTpHeader>();
         return h->getPciType() == ISOTP_FC && c.event.packet->peekDataAsBytes()->getBytes().at(0) == 0x30 &&
@@ -66,7 +71,10 @@ Define_ProtocolTestProgram()
         const auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
         return bytes.size() >= 3 && bytes[0] == 0x30 && bytes[1] == 2 && bytes[2] == 5;
     });
-    test.once(EventPattern(cts).within(0.005)).once(EventPattern(grant).within(0.001));
+    test.once(EventPattern(cts).within(0.011)).once(EventPattern(grant).assertEvent([](const MatchContext& c) {
+        return c.event.time > SimTime(c.get("ffComplete").doubleValue()) + SimTime(10, SIMTIME_MS) &&
+            c.event.time < SimTime(c.get("waitArrival").doubleValue()) + SimTime(10, SIMTIME_MS);
+    }).within(0.001));
     for (int sequence = 1; sequence <= 4; ++sequence) {
         test.once(EventPattern(sent).assertEvent([sequence](const MatchContext& c) {
             auto h = c.event.packet->peekAtFront<IsoTpHeader>();
@@ -132,7 +140,8 @@ seed-set = 0
 *.ecuB.isotp.stMin = 5
 *.ecuB.isotp.rxMaxBufferSize = ${capacity=30B,29B}
 *.ecuB.isotp.rxFcWaitCount = ${1,0 ! capacity}
-*.ecuB.isotp.rxFcWaitInterval = 2ms
+*.ecuB.isotp.rxFcWaitInterval = 9.9ms
+*.ecuA.isotp.nBsTimeout = 10ms
 
 *.ecuA.numApps = 1
 *.ecuA.app[0].useIsoTp = true
