@@ -24,19 +24,21 @@ def check(directory, case, expected):
     for line in (directory / f"{case}-#0.vec").read_text().splitlines():
         fields = line.split()
         if fields[:1] == ["vector"]:
-            names[fields[1]] = fields[3].removesuffix(":vector")
+            names[fields[1]] = (fields[2].split(".")[-1], fields[3].removesuffix(":vector"))
         elif len(fields) == 4 and fields[0] in names:
             vectors.setdefault(names[fields[0]], []).append((float(fields[2]), int(fields[3])))
 
     def verify(name, samples):
-        if vectors.get(name, []) != samples:
-            raise AssertionError((case, name, vectors.get(name), samples))
+        if vectors.get(("master", name), []) != samples:
+            raise AssertionError((case, name, vectors.get(("master", name)), samples))
 
     if case == "Scheduled":
         verify("linHeader", [(0, 0x20), (0.006, 0x92), (0.011, 0xa3), (0.018, 0xc1), (0.024, 0x47),
                              (0.032, 0x20), (0.038, 0x42), (0.044, 0x47), (0.052, 0x20), (0.064, 0x47),
                              (0.072, 0x3c), (0.09225, 0x20)])
         verify("linCollision", [(0.001770833333, 0x20)])
+        verify("linSleepByte", [(0.078558333333, value) for value in (0, 255, 255, 255, 255, 255, 255, 255)])
+        verify("linWake", [(0.09025, 1)])
         verify("linSleeping", [(0.078558333333, 1), (0.09025, 0)])
     elif case == "Inactive":
         verify("linSleeping", [(4, 1)])

@@ -24,10 +24,13 @@ Define_ProtocolTest(lin_unconditional)
         }).within(0.004));
     }
     else {
-        if (run != 0)
-        test.meanwhile(never(EventPattern(received).within(0.010)));
-    test.once(on("master").signal(run == 1 ? "linMissingResponse" : "linInvalidResponse")
-                .assertValue(0x12).within(0.011));
+        if (run == 2)
+            test.once(on("master").signal("linResponse").assertEvent([](const MatchContext& c) {
+                return c.event.packet->peekDataAsBytes()->getBytes() ==
+                        std::vector<uint8_t>{0x55, 0x92, 0x10, 0xF5, 0x66};
+            }).within(0.004));
+        test.once(on("master").signal(run == 1 ? "linMissingResponse" : "linInvalidResponse")
+                    .assertValue(0x12).within(0.011));
     }
     return test.once(on("master").signal("linHeader").assertValue(0xA3).assertEvent([](const MatchContext& c) {
             return c.event.time == SimTime(10, SIMTIME_MS);

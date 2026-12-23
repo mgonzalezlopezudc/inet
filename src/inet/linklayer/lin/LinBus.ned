@@ -29,16 +29,21 @@ simple LinBus extends SimpleModule
         double wakeDelay @unit(s) = default(10ms); // Cluster readiness delay after a wake pulse.
         double inactivityTimeout @unit(s) = default(4s); // Time without bus activity before sleep, from 4 to 10 seconds.
         @signal[linHeader](type=long); // Protected ID at header start.
+        @signal[linResponse](type=inet::Packet); // Publisher response as received by the bus before validation.
         @signal[linFrame](type=inet::Packet); // Complete valid frame, starting with the sync byte.
         @signal[linMissingResponse](type=long); // Frame ID at the unanswered slot boundary.
         @signal[linInvalidResponse](type=long); // Frame ID on a length or checksum error.
         @signal[linCollision](type=long); // Event identifier when multiple publishers respond.
+        @signal[linSleepByte](type=long); // Each byte of the completed go-to-sleep command, in order.
+        @signal[linWake](type=long); // Wake message received at the modeled pulse trailing edge.
         @signal[linSleeping](type=bool); // Cluster suspended after go-to-sleep or inactivity, cleared on wake.
         @statistic[linHeader](record=count,vector);
         @statistic[linFrame](record=count);
         @statistic[linMissingResponse](record=count,vector);
         @statistic[linInvalidResponse](record=count,vector);
         @statistic[linCollision](record=count,vector);
+        @statistic[linSleepByte](record=vector);
+        @statistic[linWake](record=vector);
         @statistic[linSleeping](record=vector);
     gates:
         inout port[]; // Direct connections to publishers and subscribers.

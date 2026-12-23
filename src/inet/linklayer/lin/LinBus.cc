@@ -48,10 +48,13 @@ class LinBus : public SimpleModule
     bool sleeping = false;
     const simsignal_t headerSignal = registerSignal("linHeader");
     const simsignal_t frameSignal = registerSignal("linFrame");
+    const simsignal_t responseSignal = registerSignal("linResponse");
     const simsignal_t missingSignal = registerSignal("linMissingResponse");
     const simsignal_t invalidSignal = registerSignal("linInvalidResponse");
     const simsignal_t collisionSignal = registerSignal("linCollision");
     const simsignal_t sleepingSignal = registerSignal("linSleeping");
+    const simsignal_t sleepByteSignal = registerSignal("linSleepByte");
+    const simsignal_t wakeSignal = registerSignal("linWake");
 
     void broadcast(Packet *packet, simtime_t delay)
     {
@@ -175,6 +178,7 @@ class LinBus : public SimpleModule
             throw cRuntimeError("Only the LIN master may publish sporadic member %d", id);
         if (!awaitingResponse || simTime() != headerEnd)
             throw cRuntimeError("Frame %d requires a valid publisher and direct LIN connections", id);
+        emit(responseSignal, packet);
         if (pendingFrame || collided) {
             if (slot->kind != Kind::EVENT)
                 throw cRuntimeError("Multiple LIN publishers for unconditional frame %d", id);
@@ -219,6 +223,12 @@ class LinBus : public SimpleModule
         if (auto it = masterFrames.find(id); it != masterFrames.end())
             it->second.pending = false;
         emit(frameSignal, packet);
+        if (slot->kind == Kind::SLEEP) {
+            const auto data = packet->peekDataAsBytes();
+            const auto& bytes = data->getBytes();
+            for (size_t i = 2; i + 1 < bytes.size(); ++i)
+                emit(sleepByteSignal, static_cast<long>(bytes[i]));
+        }
         broadcast(packet, SIMTIME_ZERO);
         if (slot->kind == Kind::SLEEP)
             sleep();
@@ -273,6 +283,7 @@ class LinBus : public SimpleModule
         else if (message == pendingFrame)
             completeFrame();
         else if (!message->isPacket() && message->isName("LIN-wake")) {
+            emit(wakeSignal, 1L);
             delete message;
             wakeUp();
         }
