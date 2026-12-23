@@ -14,6 +14,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_dynamic_noise_recovery")
+        .meanwhile(never(on("node[1].flexray.controller").signal("dynamicSlotA").filterValue(87).within(0.003003)))
         .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 88, 0, {7, 8}))

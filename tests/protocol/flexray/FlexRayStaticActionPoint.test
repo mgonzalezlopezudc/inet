@@ -38,6 +38,11 @@ Define_ProtocolTestProgram()
         .act(action().at(45.000000001e-6).run<FlexRayController>("node[0].flexray.controller",
             [](FlexRayController& cc) { FlexRayTestSupport::markAssembledFrame(cc, 0); }))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(47, SIMTIME_US), 2, 0, {0x55, 0x66}, 2, 1))
+        .act(action().at(50e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.starts[0] != std::vector<simtime_t>{SimTime(49, SIMTIME_US)} ||
+                host.durations[0] != std::vector<simtime_t>{SimTime(25400, SIMTIME_NS)})
+                throw cRuntimeError("Expected slot 2 start at 49us and 25.4us duration");
+        }))
         .once(on("node[1].flexray.phyA").signal("packetReceivedFromLower").within(0.00004)
             .assertEvent([](const MatchContext& c) {
                 return c.event.time == SimTime(74525, SIMTIME_NS) && FlexRayTestSupport::inspectFrame(c.event.packet, 2) &&

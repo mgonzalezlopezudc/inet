@@ -22,7 +22,10 @@ Define_ProtocolTestProgram()
             .assertEvent([](const MatchContext& c) {
                 // PS v3.0.1 section 4.5: CRC-24, channel A seed FEDCBA,
                 // over 20 02 10 48 c0 01 02 and fourteen zero pad bytes.
-                return c.event.packet->peekAtBack<FlexRayTrailer>(B(3))->getFrameCrc() == 0xd9231d;
+                auto bytes = c.event.packet->peekAllAsBytes()->getBytes();
+                const std::vector<uint8_t> expected = {0x20, 0x02, 0x10, 0x48, 0xc0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+                return bytes.size() == 24 && std::equal(expected.begin(), expected.end(), bytes.begin()) &&
+                    c.event.packet->peekAtBack<FlexRayTrailer>(B(3))->getFrameCrc() == 0xd9231d;
             }))
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.0051)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 1, {1, 2}); }))

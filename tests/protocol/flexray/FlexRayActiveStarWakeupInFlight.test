@@ -13,7 +13,25 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct WireObserver : cListener {
+        std::vector<bool> sentBits, receivedBits;
+        simtime_t offset = SIMTIME_ZERO;
+        void receiveSignal(cComponent *source, simsignal_t, cObject *obj, cObject *) override {
+            auto *wire = check_and_cast<FlexRayWireSignal *>(obj);
+            if (!wire->isFrame())
+                return;
+            if (std::string(source->getFullPath()).find("node[1]") != std::string::npos)
+                sentBits = wire->bits;
+            else {
+                receivedBits = wire->bits;
+                offset = wire->encodingOffset;
+            }
+        }
+    };
+    auto observer = std::make_shared<WireObserver>();
     return ProtocolTest("flexray_active_star_wakeup_in_flight")
+        .act(action().at(0).run<FlexRayPhy>("node[1].flexray.phyA", [observer](FlexRayPhy& phy) { phy.subscribe("wireTransmissionStarted", observer.get()); }))
+        .act(action().at(0).run<FlexRayPhy>("node[2].flexray.phyA", [observer](FlexRayPhy& phy) { phy.subscribe("wireReceptionStarted", observer.get()); }))
         .meanwhile(never(on("node[2].flexray.phyA").signal("packetReceivedFromLower").within(0.00304)))
         .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower").within(0.00306)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
@@ -29,6 +47,12 @@ Define_ProtocolTestProgram()
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(2989, SIMTIME_US); }))
         .once(on("star").signal("starState").within(6e-6).assertValue(1)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(2993075, SIMTIME_NS); }))
+        .act(action().at(2994e-6).run<FlexRayPhy>("node[2].flexray.phyA", [observer](FlexRayPhy& phy) {
+            phy.unsubscribe("wireReceptionStarted", observer.get());
+            if (observer->sentBits.empty() || observer->sentBits != observer->receivedBits || observer->offset != SimTime(4, SIMTIME_US))
+                throw cRuntimeError("Forwarded suffix differs from the original frame or its offset");
+        }))
+        .act(action().at(2994e-6).run<FlexRayPhy>("node[1].flexray.phyA", [observer](FlexRayPhy& phy) { phy.unsubscribe("wireTransmissionStarted", observer.get()); }))
         .act(action().at(2994e-6).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
             if (host.receivedStarts[0] != std::vector<simtime_t>{SimTime(2993250, SIMTIME_NS)})
                 throw cRuntimeError("Expected the frame suffix at 2993.25 us");

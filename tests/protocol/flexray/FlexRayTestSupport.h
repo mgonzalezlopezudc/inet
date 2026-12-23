@@ -83,7 +83,9 @@ class FlexRayTestHost : public cSimpleModule, public cListener
     {
         std::string name = getSignalName(signal);
         if (name == "frameSent") {
-            sentIds.push_back(check_and_cast<Packet *>(object)->peekAtFront<FlexRayHeader>(B(5))->getFrameId());
+            const auto& header = check_and_cast<Packet *>(object)->peekAtFront<FlexRayHeader>(B(5));
+            sentIds.push_back(header->getFrameId());
+            sentCycles.push_back(header->getCycleCount());
         }
         else {
             int channel = source == phys[0].getNullable() ? 0 : 1;
@@ -117,7 +119,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
     std::array<std::vector<simtime_t>, 2> lowStarts, remoteWakeups;
     std::vector<std::pair<int, int>> wakeupResults;
     std::vector<std::pair<int, simtime_t>> cycleStarts;
-    std::vector<int> sentIds;
+    std::vector<int> sentIds, sentCycles;
     std::vector<TransmittedFrame> transmittedFrames;
 
     ~FlexRayTestHost()

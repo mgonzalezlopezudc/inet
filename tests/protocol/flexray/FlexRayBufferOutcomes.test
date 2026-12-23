@@ -16,9 +16,11 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     auto log = std::make_shared<std::vector<std::string>>();
+    auto times = std::make_shared<std::vector<simtime_t>>();
     struct Listener : public cListener {
         std::vector<std::string>& log;
-        explicit Listener(std::vector<std::string>& log) : log(log) {}
+        std::vector<simtime_t>& times;
+        Listener(std::vector<std::string>& log, std::vector<simtime_t>& times) : log(log), times(times) {}
         void receiveSignal(cComponent *, simsignal_t, cObject *obj, cObject *) override {
             if (auto *e = dynamic_cast<const FlexRayBufferEvent *>(obj)) {
                 std::string s = std::to_string(static_cast<int>(e->kind)) + ":" +
@@ -27,10 +29,11 @@ Define_ProtocolTestProgram()
                     (e->previousValidVersion ? std::to_string(*e->previousValidVersion) : "-") + ":" +
                     (e->frameSent ? (*e->frameSent ? "1" : "0") : "-") + ":" + e->reason;
                 log.push_back(std::move(s));
+                times.push_back(simTime());
             }
         }
     };
-    auto listener = std::make_shared<Listener>(*log);
+    auto listener = std::make_shared<Listener>(*log, *times);
 
     return ProtocolTest("flexray_buffer_outcomes")
         .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [listener](FlexRayController& cc) {
@@ -74,7 +77,7 @@ Define_ProtocolTestProgram()
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 1, {9, 10}); }))
         .act(action().at(5082e-6).stopNode("node[0]"))
 
-        .act(action().at(5.2e-3).run<FlexRayController>("node[0].flexray.controller", [log, listener](FlexRayController& cc) {
+        .act(action().at(5.2e-3).run<FlexRayController>("node[0].flexray.controller", [log, times, listener](FlexRayController& cc) {
             cc.unsubscribe("bufferEvent", listener.get());
             auto has = [&](const std::string& item) {
                 return std::find(log->begin(), log->end(), item) != log->end();
@@ -97,6 +100,11 @@ Define_ProtocolTestProgram()
             auto posClr = std::find(log->begin(), log->end(), "4:2:-:1:-:singleShotConsumed");
             if (posRes == log->end() || posClr == log->end() || !(posRes < posClr))
                 throw cRuntimeError("Expected snapshotResolved BEFORE bufferCleared(singleShotConsumed) on slot 2");
+            if (has("4:269:-:1:-:singleShotConsumed"))
+                throw cRuntimeError("Aborted slot 269 was consumed before lifecycle stop");
+            for (size_t i = 0; i < log->size(); ++i)
+                if (((*log)[i] == "4:3:-:4:-:lifecycle" || (*log)[i] == "4:269:-:1:-:lifecycle") && (*times)[i] != SimTime(5082, SIMTIME_US))
+                    throw cRuntimeError("Lifecycle clear occurred outside the stop event");
             if (!has("4:3:-:4:-:lifecycle") || !has("4:269:-:1:-:lifecycle"))
                 throw cRuntimeError("Expected lifecycle bufferCleared on slot 3 and unconsumed slot 269");
         }));

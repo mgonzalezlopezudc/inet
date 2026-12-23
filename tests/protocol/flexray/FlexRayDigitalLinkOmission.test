@@ -21,6 +21,8 @@ class SignalWireTap : public cListener
     std::vector<simtime_t> offsets;
     std::vector<simtime_t> encDurations;
     std::vector<std::vector<bool>> bits;
+    std::vector<long> ids;
+    std::vector<size_t> updatedIndices;
 
     void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *) override
     {
@@ -30,6 +32,14 @@ class SignalWireTap : public cListener
     void receiveSignal(cComponent *, simsignal_t signal, cObject *obj, cObject *) override
     {
         if (auto wire = dynamic_cast<FlexRayWireSignal *>(obj)) {
+            if (std::string(cComponent::getSignalName(signal)) == "wireReceptionUpdated") {
+                auto it = std::find(ids.begin(), ids.end(), wire->getTransmissionId());
+                if (it == ids.end())
+                    throw cRuntimeError("Update for unknown transmission");
+                updatedIndices.push_back(it - ids.begin());
+                return;
+            }
+            ids.push_back(wire->getTransmissionId());
             offsets.push_back(wire->encodingOffset);
             encDurations.push_back(wire->encodingDuration);
             bits.push_back(wire->bits);
@@ -59,10 +69,12 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::epoch("omitPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(action().at(0).run<FlexRayPhy>("directPair.node[1].flexray.phyA", [directTap](FlexRayPhy& phy) {
             phy.subscribe("wireReceptionStarted", directTap.get());
+            phy.subscribe("wireReceptionUpdated", directTap.get());
             phy.getParentModule()->getSubmodule("controller")->subscribe("syncMeasured", directTap.get());
         }))
         .act(action().at(0).run<FlexRayPhy>("transPair.node[1].flexray.phyA", [faultTap](FlexRayPhy& phy) {
             phy.subscribe("wireReceptionStarted", faultTap.get());
+            phy.subscribe("wireReceptionUpdated", faultTap.get());
             phy.getParentModule()->getSubmodule("controller")->subscribe("syncMeasured", faultTap.get());
         }))
         .act(action().at(0).run<FlexRayPhy>("directPair.node[0].flexray.phyA", [](FlexRayPhy& phy) {
@@ -151,11 +163,16 @@ Define_ProtocolTestProgram()
                     ->getSubmodule("transPair")->getSubmodule("node", 1)->getSubmodule("host"));
             if (dHost.receivedStarts[0] != tHost->receivedStarts[0] || dHost.updates[0] != tHost->updates[0] ||
                 directTap->offsets != faultTap->offsets || directTap->encDurations != faultTap->encDurations ||
-                directTap->syncs != faultTap->syncs || directTap->bits != faultTap->bits ||
+                directTap->syncs != faultTap->syncs || directTap->bits != faultTap->bits || directTap->updatedIndices != faultTap->updatedIndices ||
+                dHost.receivedDurations[0] != tHost->receivedDurations[0] ||
                 dHost.receivedStarts[0].empty() || dHost.updates[0].empty() || directTap->syncs.empty() ||
                 std::find(dHost.receivedStarts[0].begin(), dHost.receivedStarts[0].end(), SimTime(3010125, SIMTIME_NS)) == dHost.receivedStarts[0].end() ||
                 std::find(dHost.receivedStarts[0].begin(), dHost.receivedStarts[0].end(), SimTime(3012125, SIMTIME_NS)) == dHost.receivedStarts[0].end())
                 throw cRuntimeError("FlexRayFaultLink must be bit- and timing-transparent when enabled");
+            auto first = std::find(dHost.receivedStarts[0].begin(), dHost.receivedStarts[0].end(), SimTime(3010125, SIMTIME_NS));
+            size_t firstIndex = first - dHost.receivedStarts[0].begin();
+            if (directTap->updatedIndices != std::vector<size_t>{firstIndex})
+                throw cRuntimeError("The update must refer to the first overlapping transmission");
         }))
         .act(action().at(16.100e-3).run<FlexRayTestHost>("omitPair.node[1].host", [](FlexRayTestHost& h) {
             // node[1] receives node[0]'s slot 2 on A in cycles 0 and 3 only (size 2), and on B in all cycles 0..3 (size 4).

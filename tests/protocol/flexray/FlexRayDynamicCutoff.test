@@ -24,7 +24,7 @@ Define_ProtocolTestProgram()
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.0051)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 300, 0, 1, {}, 9); }))
         .act(action().at(14000e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (host.sentIds != std::vector<int>{300, 300})
+            if (host.sentIds != std::vector<int>{300, 300} || host.sentCycles != std::vector<int>{0, 1})
                 throw cRuntimeError("The first two frames must report successful completion before cycle 2");
         }))
         .once(on("node[0].flexray.controller").signal("dynamicOverrun").filterValue(0).within(0.0051)
@@ -36,7 +36,7 @@ Define_ProtocolTestProgram()
         .act(action().at(15000e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (host.starts[0] != std::vector<simtime_t>{SimTime(4915, SIMTIME_US), SimTime(9915, SIMTIME_US), SimTime(14915, SIMTIME_US)})
                 throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
-            if (host.sentIds != std::vector<int>{300, 300})
+            if (host.sentIds != std::vector<int>{300, 300} || host.sentCycles != std::vector<int>{0, 1})
                 throw cRuntimeError("FrameSent must be absent for the late DTS");
         }));
 }

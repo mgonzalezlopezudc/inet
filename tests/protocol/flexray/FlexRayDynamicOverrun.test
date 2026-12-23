@@ -22,6 +22,7 @@ Define_ProtocolTestProgram()
     };
     auto listener = std::make_shared<Listener>();
     return ProtocolTest("flexray_dynamic_overrun")
+        .meanwhile(exactlyTimes(2, on("node[1].host").signal("packetReceivedFromLower").within(0.010)))
         .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [listener](FlexRayController& cc) { cc.subscribe("bufferEvent", listener.get()); }))
         .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
